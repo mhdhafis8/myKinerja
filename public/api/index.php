@@ -83,6 +83,7 @@ try {
     ]);
     $pdo->exec("SET time_zone = '+00:00'");
 } catch (Throwable $e) {
+    error_log('KinerjaKu DB Error: ' . $e->getMessage());
     fail(500, 'Gagal terhubung ke database MySQL. Periksa pengaturan di api/config.php.');
 }
 
@@ -183,6 +184,44 @@ function toIso(?string $mysqlDt): ?string {
     return $dt->format('Y-m-d\TH:i:s.v\Z');
 }
 
+function hasDbColumn(PDO $pdo, string $table, string $column): bool {
+    static $cache = [];
+    $allowed = [
+        'profiles' => ['jam_kerja_jumat_mulai', 'jam_kerja_jumat_selesai'],
+        'master_skp' => ['target_kuantitas_teks', 'target_waktu_teks'],
+    ];
+    if (!isset($allowed[$table]) || !in_array($column, $allowed[$table], true)) {
+        return false;
+    }
+    $key = $table . '.' . $column;
+    if (!array_key_exists($key, $cache)) {
+        try {
+            $st = $pdo->query("SHOW COLUMNS FROM `{$table}` LIKE '{$column}'");
+            $cache[$key] = (bool)$st->fetch();
+        } catch (Throwable $e) {
+            $cache[$key] = false;
+        }
+    }
+    return $cache[$key];
+}
+
+function profileSelectColumns(PDO $pdo, string $prefix = ''): string {
+    $cols = [
+        'id', 'nama_lengkap', 'email', 'nip', 'jabatan', 'role', 'is_active',
+        'batas_pengingat_timer_jam', 'jam_kerja_mulai', 'jam_kerja_selesai',
+    ];
+    if (hasDbColumn($pdo, 'profiles', 'jam_kerja_jumat_mulai')) {
+        $cols[] = 'jam_kerja_jumat_mulai';
+    }
+    if (hasDbColumn($pdo, 'profiles', 'jam_kerja_jumat_selesai')) {
+        $cols[] = 'jam_kerja_jumat_selesai';
+    }
+    $cols[] = 'created_at';
+    return implode(', ', array_map(function (string $c) use ($prefix): string {
+        return $prefix . $c;
+    }, $cols));
+}
+
 function formatProfile(array $row): array {
     return [
         'id' => (string)$row['id'],
@@ -195,6 +234,10 @@ function formatProfile(array $row): array {
         'batas_pengingat_timer_jam' => (int)$row['batas_pengingat_timer_jam'],
         'jam_kerja_mulai' => (string)$row['jam_kerja_mulai'],
         'jam_kerja_selesai' => (string)$row['jam_kerja_selesai'],
+        'jam_kerja_jumat_mulai' => isset($row['jam_kerja_jumat_mulai']) && $row['jam_kerja_jumat_mulai'] !== ''
+            ? (string)$row['jam_kerja_jumat_mulai'] : '07:30',
+        'jam_kerja_jumat_selesai' => isset($row['jam_kerja_jumat_selesai']) && $row['jam_kerja_jumat_selesai'] !== ''
+            ? (string)$row['jam_kerja_jumat_selesai'] : '16:30',
         'created_at' => toIso($row['created_at']) ?? '',
     ];
 }
@@ -223,9 +266,13 @@ function formatSkp(array $row): array {
         'indikator_kuantitas' => (string)$row['indikator_kuantitas'],
         'target_kuantitas_persen' => (float)$row['target_kuantitas_persen'],
         'target_kuantitas_jumlah' => $row['target_kuantitas_jumlah'] !== null ? (int)$row['target_kuantitas_jumlah'] : null,
+        'target_kuantitas_teks' => isset($row['target_kuantitas_teks']) && $row['target_kuantitas_teks'] !== null
+            ? (string)$row['target_kuantitas_teks'] : null,
         'satuan' => (string)$row['satuan'],
         'indikator_waktu' => (string)$row['indikator_waktu'],
         'target_hari_kerja' => (int)$row['target_hari_kerja'],
+        'target_waktu_teks' => isset($row['target_waktu_teks']) && $row['target_waktu_teks'] !== null
+            ? (string)$row['target_waktu_teks'] : null,
         'is_active' => ((int)$row['is_active']) === 1,
         'created_at' => toIso($row['created_at']) ?? '',
     ];
@@ -491,13 +538,13 @@ function requireAuth(PDO $pdo, string $method, string $allowedOrigin, string $re
         verifyCsrfForCookieMutation($method, $allowedOrigin, $requestOrigin);
     }
     $hash = hash('sha256', $token);
+    $pCols = profileSelectColumns($pdo, 'p.');
     $stmt = $pdo->prepare(
-        'SELECT p.id, p.nama_lengkap, p.email, p.nip, p.jabatan, p.role, p.is_active,
-                p.batas_pengingat_timer_jam, p.jam_kerja_mulai, p.jam_kerja_selesai, p.created_at
+        "SELECT {$pCols}
          FROM user_sessions s
          INNER JOIN profiles p ON p.id = s.user_id
          WHERE s.token_hash = ? AND s.expires_at > UTC_TIMESTAMP(3)
-         LIMIT 1'
+         LIMIT 1"
     );
     $stmt->execute([$hash]);
     $row = $stmt->fetch();
@@ -534,10 +581,9 @@ function fetchBootstrap(PDO $pdo, array $me): array {
     // Privasi ketat: Admin hanya mendapat daftar kolom dasar profiles (tanpa password_hash
     // dan tanpa akses ke data kinerja user lain).
     if ($me['role'] === 'admin') {
+        $pCols = profileSelectColumns($pdo);
         $profilesRows = $pdo->query(
-            'SELECT id, nama_lengkap, email, nip, jabatan, role, is_active,
-                    batas_pengingat_timer_jam, jam_kerja_mulai, jam_kerja_selesai, created_at
-             FROM profiles ORDER BY created_at ASC'
+            "SELECT {$pCols} FROM profiles ORDER BY created_at ASC"
         )->fetchAll();
         $profiles = array_map('formatProfile', $profilesRows);
     } else {
@@ -645,11 +691,8 @@ if ($s0 === 'auth') {
             fail(500, 'Gagal mendaftarkan akun. Coba beberapa saat lagi.');
         }
 
-        $st = $pdo->prepare(
-            'SELECT id, nama_lengkap, email, nip, jabatan, role, is_active,
-                    batas_pengingat_timer_jam, jam_kerja_mulai, jam_kerja_selesai, created_at
-             FROM profiles WHERE id = ? LIMIT 1'
-        );
+        $pCols = profileSelectColumns($pdo);
+        $st = $pdo->prepare("SELECT {$pCols} FROM profiles WHERE id = ? LIMIT 1");
         $st->execute([$uid]);
         $user = formatProfile($st->fetch());
         $token = createSession($pdo, $uid, $sessionDays, $isHttps, $allowedOrigin);
@@ -720,46 +763,140 @@ if ($s0 === 'profile' && ($method === 'PATCH' || $method === 'PUT')) {
     $selesai = preg_match('/^\d{2}:\d{2}$/', (string)($body['jam_kerja_selesai'] ?? '')) === 1
         ? (string)$body['jam_kerja_selesai'] : $me['jam_kerja_selesai'];
 
-    $st = $pdo->prepare(
-        'UPDATE profiles SET nama_lengkap = ?, nip = ?, jabatan = ?, batas_pengingat_timer_jam = ?,
-                jam_kerja_mulai = ?, jam_kerja_selesai = ? WHERE id = ?'
-    );
-    $st->execute([$nama, $nip, $jabatan, $batas, $mulai, $selesai, $uid]);
-    $get = $pdo->prepare(
-        'SELECT id, nama_lengkap, email, nip, jabatan, role, is_active,
-                batas_pengingat_timer_jam, jam_kerja_mulai, jam_kerja_selesai, created_at
-         FROM profiles WHERE id = ? LIMIT 1'
-    );
+    $sets = [
+        'nama_lengkap = ?', 'nip = ?', 'jabatan = ?', 'batas_pengingat_timer_jam = ?',
+        'jam_kerja_mulai = ?', 'jam_kerja_selesai = ?',
+    ];
+    $params = [$nama, $nip, $jabatan, $batas, $mulai, $selesai];
+
+    if (hasDbColumn($pdo, 'profiles', 'jam_kerja_jumat_mulai')) {
+        $jMulai = preg_match('/^\d{2}:\d{2}$/', (string)($body['jam_kerja_jumat_mulai'] ?? '')) === 1
+            ? (string)$body['jam_kerja_jumat_mulai'] : ($me['jam_kerja_jumat_mulai'] ?? '07:30');
+        $sets[] = 'jam_kerja_jumat_mulai = ?';
+        $params[] = $jMulai;
+    }
+    if (hasDbColumn($pdo, 'profiles', 'jam_kerja_jumat_selesai')) {
+        $jSelesai = preg_match('/^\d{2}:\d{2}$/', (string)($body['jam_kerja_jumat_selesai'] ?? '')) === 1
+            ? (string)$body['jam_kerja_jumat_selesai'] : ($me['jam_kerja_jumat_selesai'] ?? '16:30');
+        $sets[] = 'jam_kerja_jumat_selesai = ?';
+        $params[] = $jSelesai;
+    }
+    $params[] = $uid;
+
+    $st = $pdo->prepare('UPDATE profiles SET ' . implode(', ', $sets) . ' WHERE id = ?');
+    $st->execute($params);
+    $pCols = profileSelectColumns($pdo);
+    $get = $pdo->prepare("SELECT {$pCols} FROM profiles WHERE id = ? LIMIT 1");
     $get->execute([$uid]);
     jsonResponse(200, ['ok' => true, 'item' => formatProfile($get->fetch())]);
 }
 
 // 5. Admin: Manajemen Akun Pengguna (tanpa akses ke tabel kinerja user lain)
-if ($s0 === 'admin' && $s1 === 'users' && $s2 !== '' && ($method === 'PATCH' || $method === 'PUT')) {
+if ($s0 === 'admin' && $s1 === 'users') {
     requireAdmin($me);
-    $targetId = $s2;
-    $body = readJsonBody();
+    $pCols = profileSelectColumns($pdo);
 
-    $get = $pdo->prepare('SELECT * FROM profiles WHERE id = ? LIMIT 1');
-    $get->execute([$targetId]);
-    $target = $get->fetch();
-    if (!$target) fail(404, 'Akun pengguna tidak ditemukan.');
+    if ($s2 === '' && $method === 'POST') {
+        $body = readJsonBody();
+        $nama = cleanStr($body['nama_lengkap'] ?? '', 180);
+        $email = strtolower(cleanStr($body['email'] ?? '', 190));
+        $password = (string)($body['password'] ?? '');
+        $nip = strOrNull($body['nip'] ?? null, 40);
+        $jabatan = strOrNull($body['jabatan'] ?? null, 180);
+        $role = isset($body['role']) && in_array($body['role'], ['admin', 'user'], true)
+            ? (string)$body['role'] : 'user';
+        $isActive = array_key_exists('is_active', $body) ? ($body['is_active'] ? 1 : 0) : 1;
 
-    $newActive = array_key_exists('is_active', $body) ? ($body['is_active'] ? 1 : 0) : (int)$target['is_active'];
-    $newRole = isset($body['role']) && in_array($body['role'], ['admin', 'user'], true)
-        ? (string)$body['role'] : (string)$target['role'];
+        if ($nama === '' || (function_exists('mb_strlen') ? mb_strlen($nama) : strlen($nama)) < 2) {
+            fail(400, 'Nama lengkap minimal 2 karakter.');
+        }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            fail(400, 'Format email tidak valid.');
+        }
+        if (strlen($password) < 8) {
+            fail(400, 'Kata sandi minimal 8 karakter.');
+        }
+        $dup = $pdo->prepare('SELECT id FROM profiles WHERE email = ? LIMIT 1');
+        $dup->execute([$email]);
+        if ($dup->fetch()) {
+            fail(409, 'Email sudah terdaftar.');
+        }
 
-    if ($targetId === $uid && ($newActive === 0 || $newRole !== 'admin')) {
-        fail(400, 'Anda tidak dapat menonaktifkan atau mencabut peran Admin dari akun sendiri.');
+        $newId = genId('usr');
+        $hash = password_hash($password, PASSWORD_DEFAULT);
+        $pdo->prepare(
+            'INSERT INTO profiles (id, nama_lengkap, email, password_hash, nip, jabatan, role, is_active)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+        )->execute([$newId, $nama, $email, $hash, $nip, $jabatan, $role, $isActive]);
+
+        $get = $pdo->prepare("SELECT {$pCols} FROM profiles WHERE id = ? LIMIT 1");
+        $get->execute([$newId]);
+        jsonResponse(201, ['ok' => true, 'item' => formatProfile($get->fetch())]);
     }
 
-    $upd = $pdo->prepare('UPDATE profiles SET is_active = ?, role = ? WHERE id = ?');
-    $upd->execute([$newActive, $newRole, $targetId]);
-    if ($newActive === 0) {
-        $pdo->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$targetId]);
+    if ($s2 !== '' && ($method === 'PATCH' || $method === 'PUT')) {
+        $targetId = $s2;
+        $body = readJsonBody();
+
+        $get = $pdo->prepare('SELECT * FROM profiles WHERE id = ? LIMIT 1');
+        $get->execute([$targetId]);
+        $target = $get->fetch();
+        if (!$target) fail(404, 'Akun pengguna tidak ditemukan.');
+
+        $newNama = array_key_exists('nama_lengkap', $body) ? cleanStr($body['nama_lengkap'], 180) : (string)$target['nama_lengkap'];
+        if ($newNama === '') fail(400, 'Nama lengkap tidak boleh kosong.');
+
+        $newEmail = array_key_exists('email', $body) ? strtolower(cleanStr($body['email'], 190)) : (string)$target['email'];
+        if (!filter_var($newEmail, FILTER_VALIDATE_EMAIL)) fail(400, 'Format email tidak valid.');
+        if ($newEmail !== (string)$target['email']) {
+            $dup = $pdo->prepare('SELECT id FROM profiles WHERE email = ? AND id <> ? LIMIT 1');
+            $dup->execute([$newEmail, $targetId]);
+            if ($dup->fetch()) fail(409, 'Email sudah dipakai akun lain.');
+        }
+
+        $newNip = array_key_exists('nip', $body) ? strOrNull($body['nip'], 40) : $target['nip'];
+        $newJabatan = array_key_exists('jabatan', $body) ? strOrNull($body['jabatan'], 180) : $target['jabatan'];
+        $newActive = array_key_exists('is_active', $body) ? ($body['is_active'] ? 1 : 0) : (int)$target['is_active'];
+        $newRole = isset($body['role']) && in_array($body['role'], ['admin', 'user'], true)
+            ? (string)$body['role'] : (string)$target['role'];
+
+        if ($targetId === $uid && ($newActive === 0 || $newRole !== 'admin')) {
+            fail(400, 'Anda tidak dapat menonaktifkan atau mencabut peran Admin dari akun sendiri.');
+        }
+
+        $sets = ['nama_lengkap = ?', 'email = ?', 'nip = ?', 'jabatan = ?', 'is_active = ?', 'role = ?'];
+        $params = [$newNama, $newEmail, $newNip, $newJabatan, $newActive, $newRole];
+
+        $newPass = (string)($body['password'] ?? '');
+        if ($newPass !== '') {
+            if (strlen($newPass) < 8) fail(400, 'Kata sandi baru minimal 8 karakter.');
+            $sets[] = 'password_hash = ?';
+            $params[] = password_hash($newPass, PASSWORD_DEFAULT);
+        }
+        $params[] = $targetId;
+
+        $pdo->prepare('UPDATE profiles SET ' . implode(', ', $sets) . ' WHERE id = ?')->execute($params);
+        if ($newActive === 0) {
+            $pdo->prepare('DELETE FROM user_sessions WHERE user_id = ?')->execute([$targetId]);
+        }
+
+        $sel = $pdo->prepare("SELECT {$pCols} FROM profiles WHERE id = ? LIMIT 1");
+        $sel->execute([$targetId]);
+        jsonResponse(200, ['ok' => true, 'item' => formatProfile($sel->fetch())]);
     }
-    $get->execute([$targetId]);
-    jsonResponse(200, ['ok' => true, 'item' => formatProfile($get->fetch())]);
+
+    if ($s2 !== '' && $method === 'DELETE') {
+        $targetId = $s2;
+        if ($targetId === $uid) {
+            fail(400, 'Anda tidak dapat menghapus akun Anda sendiri.');
+        }
+        $chk = $pdo->prepare('SELECT id FROM profiles WHERE id = ? LIMIT 1');
+        $chk->execute([$targetId]);
+        if (!$chk->fetch()) fail(404, 'Akun pengguna tidak ditemukan.');
+
+        $pdo->prepare('DELETE FROM profiles WHERE id = ?')->execute([$targetId]);
+        jsonResponse(200, ['ok' => true]);
+    }
 }
 
 // 6. Hari Libur Nasional (Global — dikelola Admin)
@@ -977,12 +1114,12 @@ if ($s0 === 'master-skp') {
         $nama = cleanStr($b['nama_rhk'] ?? '', 2000);
         if ($kode === '' || $nama === '') fail(400, 'Kode dan nama RHK wajib diisi.');
         $kat = in_array($b['kategori'] ?? '', ['SKP Utama', 'Tambahan'], true) ? (string)$b['kategori'] : 'SKP Utama';
-        $pdo->prepare(
-            'INSERT INTO master_skp (id, user_id, tahun, rhk_pimpinan_id, kode_rhk, nama_rhk, kategori,
-                indikator_kuantitas, target_kuantitas_persen, target_kuantitas_jumlah, satuan,
-                indikator_waktu, target_hari_kerja, is_active)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        )->execute([
+        $hasKTeks = hasDbColumn($pdo, 'master_skp', 'target_kuantitas_teks');
+        $hasWTeks = hasDbColumn($pdo, 'master_skp', 'target_waktu_teks');
+        $cols = ['id', 'user_id', 'tahun', 'rhk_pimpinan_id', 'kode_rhk', 'nama_rhk', 'kategori',
+            'indikator_kuantitas', 'target_kuantitas_persen', 'target_kuantitas_jumlah',
+            'satuan', 'indikator_waktu', 'target_hari_kerja', 'is_active'];
+        $vals = [
             $id, $uid, $tahun, $pimpId, $kode, $nama, $kat,
             cleanStr($b['indikator_kuantitas'] ?? '', 1000),
             max(0, min(1000, (float)($b['target_kuantitas_persen'] ?? 100))),
@@ -992,7 +1129,17 @@ if ($s0 === 'master-skp') {
             cleanStr($b['indikator_waktu'] ?? '', 1000),
             max(1, min(365, (int)($b['target_hari_kerja'] ?? 3))),
             isset($b['is_active']) ? ($b['is_active'] ? 1 : 0) : 1,
-        ]);
+        ];
+        if ($hasKTeks) {
+            $cols[] = 'target_kuantitas_teks';
+            $vals[] = strOrNull($b['target_kuantitas_teks'] ?? null, 120);
+        }
+        if ($hasWTeks) {
+            $cols[] = 'target_waktu_teks';
+            $vals[] = strOrNull($b['target_waktu_teks'] ?? null, 120);
+        }
+        $placeholders = implode(', ', array_fill(0, count($cols), '?'));
+        $pdo->prepare('INSERT INTO master_skp (' . implode(', ', $cols) . ") VALUES ({$placeholders})")->execute($vals);
         $g = $pdo->prepare('SELECT * FROM master_skp WHERE id = ? AND user_id = ?');
         $g->execute([$id, $uid]);
         jsonResponse(201, ['ok' => true, 'item' => formatSkp($g->fetch())]);
@@ -1007,12 +1154,12 @@ if ($s0 === 'master-skp') {
         $nama = cleanStr($b['nama_rhk'] ?? '', 2000);
         if ($kode === '' || $nama === '') fail(400, 'Kode dan nama RHK wajib diisi.');
         $kat = in_array($b['kategori'] ?? '', ['SKP Utama', 'Tambahan'], true) ? (string)$b['kategori'] : 'SKP Utama';
-        $pdo->prepare(
-            'UPDATE master_skp SET tahun = ?, rhk_pimpinan_id = ?, kode_rhk = ?, nama_rhk = ?, kategori = ?,
-                indikator_kuantitas = ?, target_kuantitas_persen = ?, target_kuantitas_jumlah = ?,
-                satuan = ?, indikator_waktu = ?, target_hari_kerja = ?, is_active = ?
-             WHERE id = ? AND user_id = ?'
-        )->execute([
+        $sets = [
+            'tahun = ?', 'rhk_pimpinan_id = ?', 'kode_rhk = ?', 'nama_rhk = ?', 'kategori = ?',
+            'indikator_kuantitas = ?', 'target_kuantitas_persen = ?', 'target_kuantitas_jumlah = ?',
+            'satuan = ?', 'indikator_waktu = ?', 'target_hari_kerja = ?', 'is_active = ?',
+        ];
+        $vals = [
             $tahun, $pimpId, $kode, $nama, $kat,
             cleanStr($b['indikator_kuantitas'] ?? '', 1000),
             max(0, min(1000, (float)($b['target_kuantitas_persen'] ?? 100))),
@@ -1022,8 +1169,18 @@ if ($s0 === 'master-skp') {
             cleanStr($b['indikator_waktu'] ?? '', 1000),
             max(1, min(365, (int)($b['target_hari_kerja'] ?? 3))),
             isset($b['is_active']) ? ($b['is_active'] ? 1 : 0) : 1,
-            $s1, $uid,
-        ]);
+        ];
+        if (hasDbColumn($pdo, 'master_skp', 'target_kuantitas_teks')) {
+            $sets[] = 'target_kuantitas_teks = ?';
+            $vals[] = strOrNull($b['target_kuantitas_teks'] ?? null, 120);
+        }
+        if (hasDbColumn($pdo, 'master_skp', 'target_waktu_teks')) {
+            $sets[] = 'target_waktu_teks = ?';
+            $vals[] = strOrNull($b['target_waktu_teks'] ?? null, 120);
+        }
+        $vals[] = $s1;
+        $vals[] = $uid;
+        $pdo->prepare('UPDATE master_skp SET ' . implode(', ', $sets) . ' WHERE id = ? AND user_id = ?')->execute($vals);
         $g = $pdo->prepare('SELECT * FROM master_skp WHERE id = ? AND user_id = ?');
         $g->execute([$s1, $uid]);
         $row = $g->fetch();

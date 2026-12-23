@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   DndContext,
   PointerSensor,
@@ -284,6 +284,7 @@ export const TugasPage: React.FC = () => {
   const [newKategori, setNewKategori] = useState<KategoriTugas>('SKP Utama');
   const [newSkpId, setNewSkpId] = useState('');
   const [newTimId, setNewTimId] = useState('');
+  const [newTargetOverride, setNewTargetOverride] = useState('');
   const [newFokus, setNewFokus] = useState(true);
 
   const sensors = useSensors(
@@ -295,14 +296,17 @@ export const TugasPage: React.FC = () => {
     [masterSkp]
   );
 
-  const sortedSkpForSelect = useMemo(() => {
-    return [...masterSkp].sort((a, b) => {
-      if (a.tahun === selectedTahun && b.tahun !== selectedTahun) return -1;
-      if (b.tahun === selectedTahun && a.tahun !== selectedTahun) return 1;
-      if (b.tahun !== a.tahun) return b.tahun - a.tahun;
-      return a.kode_rhk.localeCompare(b.kode_rhk);
-    });
+  const activeYearSkp = useMemo(() => {
+    return masterSkp
+      .filter((s) => s.tahun === selectedTahun)
+      .sort((a, b) => a.kode_rhk.localeCompare(b.kode_rhk));
   }, [masterSkp, selectedTahun]);
+
+  useEffect(() => {
+    if (filterSkp && !activeYearSkp.some((s) => s.id === filterSkp)) {
+      setFilterSkp('');
+    }
+  }, [activeYearSkp, filterSkp]);
 
   const enrichedAll: EnrichedTask[] = useMemo(() => {
     return tugasAktif.map((tugas) => {
@@ -315,6 +319,8 @@ export const TugasPage: React.FC = () => {
         holidayDates: holidayDateSet,
         jamKerjaMulai: currentUser?.jam_kerja_mulai ?? '07:30',
         jamKerjaSelesai: currentUser?.jam_kerja_selesai ?? '16:00',
+        jamKerjaJumatMulai: currentUser?.jam_kerja_jumat_mulai ?? '07:30',
+        jamKerjaJumatSelesai: currentUser?.jam_kerja_jumat_selesai ?? '16:30',
       });
       return {
         tugas,
@@ -497,6 +503,8 @@ export const TugasPage: React.FC = () => {
       kategori: newKategori,
       skp_id: newSkpId || null,
       tim_id: newTimId || null,
+      target_hari_kerja_override:
+        newTargetOverride.trim() !== '' ? Math.max(1, Number(newTargetOverride) || 1) : null,
       fokus_hari_ini: newFokus,
       status: 'Belum Mulai',
     });
@@ -506,6 +514,7 @@ export const TugasPage: React.FC = () => {
     setNewAsal('');
     setNewNomor('');
     setNewTglSurat('');
+    setNewTargetOverride('');
   };
 
   const handleExport = () => {
@@ -563,9 +572,8 @@ export const TugasPage: React.FC = () => {
           <button
             type="button"
             onClick={() => {
-              const preferredSkp =
-                masterSkp.find((s) => s.tahun === selectedTahun) ?? masterSkp[0];
-              setNewSkpId(preferredSkp?.id ?? '');
+              setNewSkpId(activeYearSkp[0]?.id ?? '');
+              setNewTargetOverride('');
               setShowAdd(true);
             }}
             className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-emerald-700 px-3.5 text-xs font-medium text-white hover:bg-emerald-800 whitespace-nowrap"
@@ -619,10 +627,10 @@ export const TugasPage: React.FC = () => {
           onChange={(e) => setFilterSkp(e.target.value)}
           className="rounded-lg border border-zinc-200 bg-white px-2.5 py-1.5 text-xs dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
         >
-          <option value="">Semua RHK</option>
-          {sortedSkpForSelect.map((s) => (
+          <option value="">Semua RHK ({selectedTahun})</option>
+          {activeYearSkp.map((s) => (
             <option key={s.id} value={s.id}>
-              [{s.tahun}] {s.kode_rhk}
+              {s.kode_rhk} — {s.nama_rhk.slice(0, 42)}
             </option>
           ))}
         </select>
@@ -895,10 +903,10 @@ export const TugasPage: React.FC = () => {
                   />
                 </div>
               )}
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                    RHK {newKategori === 'SKP Utama' && '*'}
+                    RHK {selectedTahun} {newKategori === 'SKP Utama' && '*'}
                   </label>
                   <select
                     value={newSkpId}
@@ -906,10 +914,14 @@ export const TugasPage: React.FC = () => {
                     required={newKategori === 'SKP Utama'}
                     className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                   >
-                    <option value="">-- Pilih RHK --</option>
-                    {sortedSkpForSelect.map((s) => (
+                    <option value="">
+                      {activeYearSkp.length === 0
+                        ? `-- Belum ada RHK tahun ${selectedTahun} --`
+                        : '-- Pilih RHK --'}
+                    </option>
+                    {activeYearSkp.map((s) => (
                       <option key={s.id} value={s.id}>
-                        [{s.tahun}] {s.kode_rhk} — {s.nama_rhk}
+                        {s.kode_rhk} — {s.nama_rhk}
                       </option>
                     ))}
                   </select>
@@ -930,6 +942,24 @@ export const TugasPage: React.FC = () => {
                       </option>
                     ))}
                   </select>
+                </div>
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    Target Kinerja Tugas (Hari Kerja)
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={365}
+                    value={newTargetOverride}
+                    onChange={(e) => setNewTargetOverride(e.target.value)}
+                    placeholder={
+                      newSkpId && skpMap.get(newSkpId)
+                        ? `Kosongkan untuk mengikuti RHK (${skpMap.get(newSkpId)?.target_hari_kerja} hari kerja)`
+                        : 'Opsional — default mengikuti target RHK (3 hari kerja)'
+                    }
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  />
                 </div>
               </div>
               <label className="flex items-center gap-2 text-xs text-zinc-700 dark:text-zinc-300">

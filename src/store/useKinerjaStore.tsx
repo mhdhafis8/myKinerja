@@ -110,8 +110,37 @@ interface KinerjaContextValue {
   openTugasDrawer: (tugasId: string | null) => void;
 
   // Mutations — Profile & Admin
-  updateOwnProfile: (patch: Partial<Pick<Profile, 'nama_lengkap' | 'nip' | 'jabatan' | 'batas_pengingat_timer_jam' | 'jam_kerja_mulai' | 'jam_kerja_selesai'>>) => Promise<void>;
-  adminUpdateProfile: (userId: string, patch: Partial<Pick<Profile, 'is_active' | 'role'>>) => Promise<void>;
+  updateOwnProfile: (
+    patch: Partial<
+      Pick<
+        Profile,
+        | 'nama_lengkap'
+        | 'nip'
+        | 'jabatan'
+        | 'batas_pengingat_timer_jam'
+        | 'jam_kerja_mulai'
+        | 'jam_kerja_selesai'
+        | 'jam_kerja_jumat_mulai'
+        | 'jam_kerja_jumat_selesai'
+      >
+    >
+  ) => Promise<void>;
+  adminCreateUser: (payload: {
+    nama_lengkap: string;
+    email: string;
+    password: string;
+    nip?: string;
+    jabatan?: string;
+    role: UserRole;
+    is_active: boolean;
+  }) => Promise<{ ok: boolean; error?: string }>;
+  adminUpdateProfile: (
+    userId: string,
+    patch: Partial<
+      Pick<Profile, 'nama_lengkap' | 'email' | 'nip' | 'jabatan' | 'is_active' | 'role'>
+    > & { password?: string }
+  ) => Promise<{ ok: boolean; error?: string }>;
+  adminDeleteUser: (userId: string) => Promise<{ ok: boolean; error?: string }>;
 
   // Mutations — Hari Libur (Admin)
   addHariLibur: (tanggal: string, keterangan: string) => Promise<void>;
@@ -441,6 +470,8 @@ export function KinerjaProvider({ children }: { children: React.ReactNode }) {
         holidayDates: state.hari_libur.map((h) => h.tanggal),
         jamKerjaMulai: profile?.jam_kerja_mulai ?? '07:30',
         jamKerjaSelesai: profile?.jam_kerja_selesai ?? '16:00',
+        jamKerjaJumatMulai: profile?.jam_kerja_jumat_mulai ?? '07:30',
+        jamKerjaJumatSelesai: profile?.jam_kerja_jumat_selesai ?? '16:30',
       });
       const totalMenit = state.sesi_kerja
         .filter((s) => s.tugas_id === taskId && s.durasi_menit)
@@ -625,6 +656,8 @@ export function KinerjaProvider({ children }: { children: React.ReactNode }) {
           | 'batas_pengingat_timer_jam'
           | 'jam_kerja_mulai'
           | 'jam_kerja_selesai'
+          | 'jam_kerja_jumat_mulai'
+          | 'jam_kerja_jumat_selesai'
         >
       >
     ) => {
@@ -654,19 +687,110 @@ export function KinerjaProvider({ children }: { children: React.ReactNode }) {
     [currentUser, isPreviewMode, pushToast, handleApiError]
   );
 
+  const adminCreateUser = useCallback(
+    async (payload: {
+      nama_lengkap: string;
+      email: string;
+      password: string;
+      nip?: string;
+      jabatan?: string;
+      role: UserRole;
+      is_active: boolean;
+    }): Promise<{ ok: boolean; error?: string }> => {
+      if (currentUser?.role !== 'admin') {
+        return { ok: false, error: 'Akses hanya untuk Admin.' };
+      }
+      const cleanEmail = payload.email.trim().toLowerCase();
+      if (!payload.nama_lengkap.trim() || !cleanEmail) {
+        return { ok: false, error: 'Nama lengkap dan email wajib diisi.' };
+      }
+      if (!payload.password || payload.password.length < 8) {
+        return { ok: false, error: 'Kata sandi minimal 8 karakter.' };
+      }
+      if (isPreviewMode) {
+        if (db.profiles.some((p) => p.email.toLowerCase() === cleanEmail)) {
+          return { ok: false, error: 'Email sudah terdaftar.' };
+        }
+        const newProfile: Profile = {
+          id: generateId('usr'),
+          nama_lengkap: payload.nama_lengkap.trim(),
+          email: cleanEmail,
+          nip: payload.nip?.trim() || null,
+          jabatan: payload.jabatan?.trim() || null,
+          role: payload.role,
+          is_active: payload.is_active,
+          batas_pengingat_timer_jam: 4,
+          jam_kerja_mulai: '07:30',
+          jam_kerja_selesai: '16:00',
+          jam_kerja_jumat_mulai: '07:30',
+          jam_kerja_jumat_selesai: '16:30',
+          created_at: new Date().toISOString(),
+        };
+        setDb((prev) => ({ ...prev, profiles: [...prev.profiles, newProfile] }));
+        pushToast(`Akun ${newProfile.nama_lengkap} berhasil ditambahkan.`);
+        return { ok: true };
+      }
+      try {
+        const res = await apiFetch<{ ok: boolean; item: Profile }>('/admin/users', {
+          method: 'POST',
+          body: JSON.stringify({
+            nama_lengkap: payload.nama_lengkap.trim(),
+            email: cleanEmail,
+            password: payload.password,
+            nip: payload.nip?.trim() || null,
+            jabatan: payload.jabatan?.trim() || null,
+            role: payload.role,
+            is_active: payload.is_active,
+          }),
+        });
+        setDb((prev) => ({ ...prev, profiles: [...prev.profiles, res.item] }));
+        pushToast(`Akun ${res.item.nama_lengkap} berhasil ditambahkan.`);
+        return { ok: true };
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Gagal menambahkan akun.';
+        handleApiError(err, message);
+        return { ok: false, error: message };
+      }
+    },
+    [currentUser, db.profiles, isPreviewMode, pushToast, handleApiError]
+  );
+
   const adminUpdateProfile = useCallback(
-    async (userId: string, patch: Partial<Pick<Profile, 'is_active' | 'role'>>) => {
-      if (currentUser?.role !== 'admin') return;
+    async (
+      userId: string,
+      patch: Partial<
+        Pick<Profile, 'nama_lengkap' | 'email' | 'nip' | 'jabatan' | 'is_active' | 'role'>
+      > & { password?: string }
+    ): Promise<{ ok: boolean; error?: string }> => {
+      if (currentUser?.role !== 'admin') {
+        return { ok: false, error: 'Akses hanya untuk Admin.' };
+      }
+      if (userId === currentUser.id && (patch.is_active === false || patch.role === 'user')) {
+        const msg = 'Anda tidak dapat menonaktifkan atau menurunkan peran akun Anda sendiri.';
+        pushToast(msg, 'warning');
+        return { ok: false, error: msg };
+      }
+      const { password, ...profilePatch } = patch;
+      if (password !== undefined && password !== '' && password.length < 8) {
+        return { ok: false, error: 'Kata sandi baru minimal 8 karakter.' };
+      }
+      if (isPreviewMode && profilePatch.email) {
+        const cleanEmail = profilePatch.email.trim().toLowerCase();
+        if (db.profiles.some((p) => p.id !== userId && p.email.toLowerCase() === cleanEmail)) {
+          return { ok: false, error: 'Email sudah digunakan akun lain.' };
+        }
+      }
       const prevProfiles = db.profiles;
       setDb((prev) => ({
         ...prev,
-        profiles: prev.profiles.map((p) => (p.id === userId ? { ...p, ...patch } : p)),
+        profiles: prev.profiles.map((p) => (p.id === userId ? { ...p, ...profilePatch } : p)),
       }));
       if (!isPreviewMode) {
         try {
+          const bodyPayload = password ? { ...profilePatch, password } : profilePatch;
           const res = await apiFetch<{ ok: boolean; item: Profile }>(`/admin/users/${userId}`, {
             method: 'PATCH',
-            body: JSON.stringify(patch),
+            body: JSON.stringify(bodyPayload),
           });
           setDb((prev) => ({
             ...prev,
@@ -674,13 +798,58 @@ export function KinerjaProvider({ children }: { children: React.ReactNode }) {
           }));
         } catch (err) {
           setDb((prev) => ({ ...prev, profiles: prevProfiles }));
-          handleApiError(err, 'Gagal memperbarui akun.');
-          return;
+          const message = err instanceof Error ? err.message : 'Gagal memperbarui akun.';
+          handleApiError(err, message);
+          return { ok: false, error: message };
         }
       }
       pushToast('Data akun pengguna berhasil diperbarui.');
+      return { ok: true };
     },
     [currentUser, db.profiles, isPreviewMode, pushToast, handleApiError]
+  );
+
+  const adminDeleteUser = useCallback(
+    async (userId: string): Promise<{ ok: boolean; error?: string }> => {
+      if (currentUser?.role !== 'admin') {
+        return { ok: false, error: 'Akses hanya untuk Admin.' };
+      }
+      if (userId === currentUser.id) {
+        const msg = 'Anda tidak dapat menghapus akun Anda sendiri.';
+        pushToast(msg, 'warning');
+        return { ok: false, error: msg };
+      }
+      const prevSnapshot = db;
+      setDb((prev) => ({
+        ...prev,
+        profiles: prev.profiles.filter((p) => p.id !== userId),
+        master_rhk_pimpinan: prev.master_rhk_pimpinan.filter((x) => x.user_id !== userId),
+        master_skp: prev.master_skp.filter((x) => x.user_id !== userId),
+        rencana_aksi_triwulan: prev.rencana_aksi_triwulan.filter((x) => x.user_id !== userId),
+        rhk_historis_snapshot: prev.rhk_historis_snapshot.filter((x) => x.user_id !== userId),
+        master_tim: prev.master_tim.filter((x) => x.user_id !== userId),
+        tugas_aktif: prev.tugas_aktif.filter((x) => x.user_id !== userId),
+        sesi_kerja: prev.sesi_kerja.filter((x) => x.user_id !== userId),
+        log_status: prev.log_status.filter((x) => x.user_id !== userId),
+        bukti_dukung: prev.bukti_dukung.filter((x) => x.user_id !== userId),
+        riwayat_absensi: prev.riwayat_absensi.filter((x) => x.user_id !== userId),
+      }));
+      if (!isPreviewMode) {
+        try {
+          await apiFetch<{ ok: boolean }>(`/admin/users/${userId}`, {
+            method: 'DELETE',
+          });
+        } catch (err) {
+          setDb(prevSnapshot);
+          const message = err instanceof Error ? err.message : 'Gagal menghapus akun.';
+          handleApiError(err, message);
+          return { ok: false, error: message };
+        }
+      }
+      pushToast('Akun pengguna berhasil dihapus.');
+      return { ok: true };
+    },
+    [currentUser, db, isPreviewMode, pushToast, handleApiError]
   );
 
   // Hari Libur (Admin)
@@ -1891,7 +2060,9 @@ export function KinerjaProvider({ children }: { children: React.ReactNode }) {
     selectedTugasId,
     openTugasDrawer: setSelectedTugasId,
     updateOwnProfile,
+    adminCreateUser,
     adminUpdateProfile,
+    adminDeleteUser,
     addHariLibur,
     updateHariLibur,
     deleteHariLibur,

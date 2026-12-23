@@ -20,8 +20,10 @@ function parseTimeToMinutes(hhmm: string, fallback: number): number {
 }
 
 export interface WorkWindowConfig {
-  jamMulai?: string; // '07:30'
-  jamSelesai?: string; // '16:00'
+  jamMulai?: string; // '07:30' (Senin–Kamis)
+  jamSelesai?: string; // '16:00' (Senin–Kamis)
+  jamJumatMulai?: string; // '07:30' (Jumat)
+  jamJumatSelesai?: string; // '16:30' (Jumat)
   holidayDates?: Set<string> | string[];
 }
 
@@ -59,9 +61,11 @@ export function calculateWorkingDaysBetween(
   const holidaySet = normalizeHolidays(config.holidayDates);
   const workStartMin = parseTimeToMinutes(config.jamMulai ?? '07:30', 7 * 60 + 30);
   const workEndMin = parseTimeToMinutes(config.jamSelesai ?? '16:00', 16 * 60);
-  const dailyWorkMinutes = Math.max(60, workEndMin - workStartMin);
+  const friStartMin = parseTimeToMinutes(config.jamJumatMulai ?? config.jamMulai ?? '07:30', 7 * 60 + 30);
+  const friEndMin = parseTimeToMinutes(config.jamJumatSelesai ?? '16:30', 16 * 60 + 30);
+  const regularDailyMinutes = Math.max(60, workEndMin - workStartMin);
 
-  let totalMinutes = 0;
+  let totalDays = 0;
   const cursor = new Date(start.getFullYear(), start.getMonth(), start.getDate());
   const lastDay = new Date(end.getFullYear(), end.getMonth(), end.getDate());
 
@@ -70,12 +74,17 @@ export function calculateWorkingDaysBetween(
   while (cursor <= lastDay && safety < 1500) {
     safety += 1;
     if (isWorkingDay(cursor, holidaySet)) {
+      const isFriday = cursor.getDay() === 5;
+      const dayStartMin = isFriday ? friStartMin : workStartMin;
+      const dayEndMin = isFriday ? friEndMin : workEndMin;
+      const dayCapMinutes = Math.max(60, dayEndMin - dayStartMin);
+
       const windowStart = new Date(
         cursor.getFullYear(),
         cursor.getMonth(),
         cursor.getDate(),
-        Math.floor(workStartMin / 60),
-        workStartMin % 60,
+        Math.floor(dayStartMin / 60),
+        dayStartMin % 60,
         0,
         0
       );
@@ -83,8 +92,8 @@ export function calculateWorkingDaysBetween(
         cursor.getFullYear(),
         cursor.getMonth(),
         cursor.getDate(),
-        Math.floor(workEndMin / 60),
-        workEndMin % 60,
+        Math.floor(dayEndMin / 60),
+        dayEndMin % 60,
         0,
         0
       );
@@ -92,13 +101,14 @@ export function calculateWorkingDaysBetween(
       const segStart = start > windowStart ? start : windowStart;
       const segEnd = end < windowEnd ? end : windowEnd;
       if (segEnd > segStart) {
-        totalMinutes += (segEnd.getTime() - segStart.getTime()) / 60000;
+        const worked = (segEnd.getTime() - segStart.getTime()) / 60000;
+        totalDays += worked / (isFriday ? dayCapMinutes : regularDailyMinutes);
       }
     }
     cursor.setDate(cursor.getDate() + 1);
   }
 
-  return Number((totalMinutes / dailyWorkMinutes).toFixed(2));
+  return Number(totalDays.toFixed(2));
 }
 
 /**
@@ -146,6 +156,8 @@ export interface TargetKinerjaInput {
   holidayDates?: Set<string> | string[];
   jamKerjaMulai?: string;
   jamKerjaSelesai?: string;
+  jamKerjaJumatMulai?: string;
+  jamKerjaJumatSelesai?: string;
   now?: Date;
 }
 
@@ -158,7 +170,15 @@ export interface TargetKinerjaInput {
  * Indikator warna hanya membandingkan Durasi Kerja Saya vs Target Hari Kerja.
  */
 export function calculateTargetKinerja(input: TargetKinerjaInput): HasilTargetKinerja {
-  const { tugas, logStatus, holidayDates, jamKerjaMulai, jamKerjaSelesai } = input;
+  const {
+    tugas,
+    logStatus,
+    holidayDates,
+    jamKerjaMulai,
+    jamKerjaSelesai,
+    jamKerjaJumatMulai,
+    jamKerjaJumatSelesai,
+  } = input;
   const now = input.now ?? new Date();
   const endRef =
     tugas.status === 'Selesai' && tugas.selesai_at ? new Date(tugas.selesai_at) : now;
@@ -167,6 +187,8 @@ export function calculateTargetKinerja(input: TargetKinerjaInput): HasilTargetKi
   const windowConfig: WorkWindowConfig = {
     jamMulai: jamKerjaMulai ?? '07:30',
     jamSelesai: jamKerjaSelesai ?? '16:00',
+    jamJumatMulai: jamKerjaJumatMulai ?? '07:30',
+    jamJumatSelesai: jamKerjaJumatSelesai ?? '16:30',
     holidayDates,
   };
 

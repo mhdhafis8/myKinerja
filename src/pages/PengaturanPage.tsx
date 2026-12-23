@@ -26,6 +26,12 @@ export const PengaturanPage: React.FC = () => {
   const [jabatan, setJabatan] = useState(currentUser?.jabatan ?? '');
   const [jamMulai, setJamMulai] = useState(currentUser?.jam_kerja_mulai ?? '07:30');
   const [jamSelesai, setJamSelesai] = useState(currentUser?.jam_kerja_selesai ?? '16:00');
+  const [jamJumatMulai, setJamJumatMulai] = useState(
+    currentUser?.jam_kerja_jumat_mulai ?? '07:30'
+  );
+  const [jamJumatSelesai, setJamJumatSelesai] = useState(
+    currentUser?.jam_kerja_jumat_selesai ?? '16:30'
+  );
   const [batasJam, setBatasJam] = useState(
     String(currentUser?.batas_pengingat_timer_jam ?? 4)
   );
@@ -39,6 +45,8 @@ export const PengaturanPage: React.FC = () => {
       jabatan: jabatan.trim() || null,
       jam_kerja_mulai: jamMulai,
       jam_kerja_selesai: jamSelesai,
+      jam_kerja_jumat_mulai: jamJumatMulai,
+      jam_kerja_jumat_selesai: jamJumatSelesai,
       batas_pengingat_timer_jam: Math.max(1, Math.min(24, Number(batasJam) || 4)),
     });
   };
@@ -115,7 +123,7 @@ export const PengaturanPage: React.FC = () => {
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-              Jam Kerja Mulai (WIB)
+              Jam Kerja Senin–Kamis Mulai (WIB)
             </label>
             <input
               type="time"
@@ -126,12 +134,34 @@ export const PengaturanPage: React.FC = () => {
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-              Jam Kerja Selesai (WIB)
+              Jam Kerja Senin–Kamis Selesai (WIB)
             </label>
             <input
               type="time"
               value={jamSelesai}
               onChange={(e) => setJamSelesai(e.target.value)}
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              Jam Kerja Jumat Mulai (WIB)
+            </label>
+            <input
+              type="time"
+              value={jamJumatMulai}
+              onChange={(e) => setJamJumatMulai(e.target.value)}
+              className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+              Jam Kerja Jumat Selesai (WIB)
+            </label>
+            <input
+              type="time"
+              value={jamJumatSelesai}
+              onChange={(e) => setJamJumatSelesai(e.target.value)}
               className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950"
             />
           </div>
@@ -226,7 +256,7 @@ export const PengaturanPage: React.FC = () => {
               <Unlink className="h-3.5 w-3.5" />
               Putuskan
             </button>
-          ) : (
+          ) : isMsalConfigured ? (
             <button
               type="button"
               disabled={connecting}
@@ -236,8 +266,44 @@ export const PengaturanPage: React.FC = () => {
               <Cloud className="h-3.5 w-3.5" />
               {connecting ? 'Menghubungkan…' : 'Sambungkan OneDrive'}
             </button>
+          ) : (
+            <span className="shrink-0 rounded-md border border-amber-600/25 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-950/40 dark:text-amber-300">
+              Belum Dikonfigurasi
+            </span>
           )}
         </div>
+        {!isMsalConfigured && !oneDriveAccount && (
+          <div className="rounded-lg border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-[11px] leading-relaxed text-zinc-600 space-y-1.5 dark:border-zinc-800 dark:bg-zinc-950/60 dark:text-zinc-400">
+            <p className="font-semibold text-zinc-800 dark:text-zinc-200">
+              Cara mengaktifkan koneksi OneDrive (Microsoft Entra ID):
+            </p>
+            <ol className="list-decimal pl-4 space-y-1">
+              <li>
+                Daftarkan aplikasi SPA (Single-page application) di{' '}
+                <span className="font-medium text-zinc-800 dark:text-zinc-200">
+                  Microsoft Entra Admin Center → App registrations
+                </span>
+                , lalu tambahkan Redirect URI domain Anda (mis.{' '}
+                <code className="font-mono text-zinc-800 dark:text-zinc-200">
+                  https://mykinerja.my.id/
+                </code>
+                ).
+              </li>
+              <li>
+                Salin <strong>Application (client) ID</strong>, lalu simpan sebagai Repository Variable bernama{' '}
+                <code className="font-mono text-zinc-800 dark:text-zinc-200">
+                  VITE_MSAL_CLIENT_ID
+                </code>{' '}
+                di GitHub (Settings → Secrets and variables → Actions → Variables) atau di file{' '}
+                <code className="font-mono text-zinc-800 dark:text-zinc-200">.env</code> lokal sebelum build.
+              </li>
+              <li>
+                Jalankan ulang build / workflow GitHub Actions agar tombol{' '}
+                <strong>Sambungkan OneDrive</strong> aktif.
+              </li>
+            </ol>
+          </div>
+        )}
       </section>
 
       {/* Tampilan & Reset Data Pratinjau */}

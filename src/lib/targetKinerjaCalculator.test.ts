@@ -144,3 +144,33 @@ test('parseEkinerjaBlock extracts RHK, percentage target, and working days targe
   assert.equal(parsed.target_hari_kerja, 7);
   assert.equal(parsed.satuan, 'Kasus');
 });
+
+test('calculateWorkingDaysBetween respects custom Friday work hours (07:30-16:30)', () => {
+  // Friday 2026-12-18 07:30 to 16:30 with Friday schedule 07:30-16:30 = 1.0 day
+  const fullFriday = calculateWorkingDaysBetween(
+    new Date(2026, 11, 18, 7, 30),
+    new Date(2026, 11, 18, 16, 30),
+    {
+      jamMulai: '07:30',
+      jamSelesai: '16:00',
+      jamJumatMulai: '07:30',
+      jamJumatSelesai: '16:30',
+      holidayDates: [],
+    }
+  );
+  // Half of Friday (4.5h of 9h) = 0.5 day
+  const halfFriday = calculateWorkingDaysBetween(
+    new Date(2026, 11, 18, 7, 30),
+    new Date(2026, 11, 18, 12, 0),
+    {
+      jamMulai: '07:30',
+      jamSelesai: '16:00',
+      jamJumatMulai: '07:30',
+      jamJumatSelesai: '16:30',
+      holidayDates: [],
+    }
+  );
+  assert.equal(fullFriday, 1);
+  assert.equal(halfFriday, 0.5);
+});
+

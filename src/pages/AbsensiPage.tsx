@@ -1,23 +1,38 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   CloudUpload,
   Download,
+  ImageOff,
   ImagePlus,
   MapPin,
+  Printer,
   Save,
   Sparkles,
   Trash2,
+  X,
 } from 'lucide-react';
-import { JENIS_ABSEN_LIST, type JenisAbsen } from '../types/kinerja';
+import {
+  JENIS_ABSEN_LIST,
+  type JenisAbsen,
+  type RiwayatAbsensi,
+} from '../types/kinerja';
 import { useKinerja } from '../store/useKinerjaStore';
 import {
   formatJamDetikID,
   formatTanggalID,
   formatTanggalJamID,
+  toISODateLocal,
 } from '../lib/dateUtils';
 import { buildAbsensiFileName, buildAbsensiFolderPath } from '../lib/fileNaming';
 import { isMsalConfigured, uploadToOneDrive } from '../lib/onedrive';
+
+function getSafePreviewSrc(item: RiwayatAbsensi): string | null {
+  if (item.preview_data_url && /^data:image\/(jpeg|jpg|png|webp);base64,/i.test(item.preview_data_url)) {
+    return item.preview_data_url;
+  }
+  return null;
+}
 
 export const AbsensiPage: React.FC = () => {
   const {
@@ -39,6 +54,13 @@ export const AbsensiPage: React.FC = () => {
   const [sourceImage, setSourceImage] = useState<HTMLImageElement | null>(null);
   const [cameraActive, setCameraActive] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [filterDari, setFilterDari] = useState<string>(() => {
+    const d = new Date();
+    d.setDate(1);
+    return toISODateLocal(d);
+  });
+  const [filterSampai, setFilterSampai] = useState<string>(() => toISODateLocal(new Date()));
+  const [previewItem, setPreviewItem] = useState<RiwayatAbsensi | null>(null);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -282,8 +304,24 @@ export const AbsensiPage: React.FC = () => {
 
   const nextFileName = buildAbsensiFileName(jenisAbsen, now);
 
+  const filteredAbsensi = useMemo(() => {
+    return [...riwayatAbsensi]
+      .sort((a, b) => new Date(b.waktu_absen).getTime() - new Date(a.waktu_absen).getTime())
+      .filter((item) => {
+        const tgl = toISODateLocal(item.waktu_absen);
+        if (filterDari && tgl < filterDari) return false;
+        if (filterSampai && tgl > filterSampai) return false;
+        return true;
+      });
+  }, [riwayatAbsensi, filterDari, filterSampai]);
+
+  const handlePrint = () => {
+    window.print();
+  };
+
   return (
-    <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 no-print">
       {/* Left: Camera / Canvas Timemark Preview */}
       <div className="lg:col-span-7 space-y-4">
         <div className="overflow-hidden rounded-xl border border-zinc-200 bg-zinc-900 dark:border-zinc-800">
@@ -449,48 +487,248 @@ export const AbsensiPage: React.FC = () => {
             </button>
           </div>
         </div>
+      </div>
+      </div>
 
-        {/* Private History */}
-        <div className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
-          <div className="border-b border-zinc-200 px-4 py-3 text-xs font-semibold text-zinc-900 dark:border-zinc-800 dark:text-zinc-100">
-            Riwayat Absensi Pribadi ({riwayatAbsensi.length})
-          </div>
-          {riwayatAbsensi.length === 0 ? (
-            <p className="px-4 py-6 text-center text-xs text-zinc-500">
-              Belum ada catatan absensi tersimpan.
+      {/* Private Attendance Log with Photos, Date Filter & Print */}
+      <section className="rounded-xl border border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900 no-print">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-zinc-200 px-4 py-3.5 dark:border-zinc-800">
+          <div>
+            <h2 className="text-sm font-semibold text-zinc-900 dark:text-zinc-100">
+              Log Absensi Pribadi ({filteredAbsensi.length} dari {riwayatAbsensi.length})
+            </h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Klik foto untuk memperbesar atau cetak rekap sesuai rentang tanggal.
             </p>
-          ) : (
-            <ul className="divide-y divide-zinc-200 dark:divide-zinc-800 max-h-72 overflow-y-auto">
-              {riwayatAbsensi.map((item) => (
-                <li key={item.id} className="flex items-start justify-between gap-2 px-4 py-3 text-xs">
-                  <div className="min-w-0">
-                    <div className="font-medium text-zinc-900 dark:text-zinc-100">
-                      {item.jenis_absen} · {formatTanggalJamID(item.waktu_absen)}
-                    </div>
-                    <p className="mt-0.5 text-zinc-500 dark:text-zinc-400">
-                      {item.lokasi_teks}
-                      {item.latitude && item.longitude
-                        ? ` (${item.latitude}, ${item.longitude})`
-                        : ''}
-                    </p>
-                    <p className="mt-0.5 truncate font-mono text-[10px] text-zinc-400">
-                      {item.nama_file_standar}
-                    </p>
-                  </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-300">
+              <span>Dari</span>
+              <input
+                type="date"
+                aria-label="Filter dari tanggal"
+                value={filterDari}
+                onChange={(e) => setFilterDari(e.target.value)}
+                className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs tabular-nums dark:border-zinc-700 dark:bg-zinc-950"
+              />
+            </label>
+            <label className="inline-flex items-center gap-1.5 text-xs text-zinc-600 dark:text-zinc-300">
+              <span>Sampai</span>
+              <input
+                type="date"
+                aria-label="Filter sampai tanggal"
+                value={filterSampai}
+                onChange={(e) => setFilterSampai(e.target.value)}
+                className="rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs tabular-nums dark:border-zinc-700 dark:bg-zinc-950"
+              />
+            </label>
+            {(filterDari || filterSampai) && (
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterDari('');
+                  setFilterSampai('');
+                }}
+                className="rounded-lg border border-zinc-200 px-2.5 py-1.5 text-xs text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              >
+                Semua
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handlePrint}
+              className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-emerald-700 px-3 text-xs font-medium text-white hover:bg-emerald-800 whitespace-nowrap"
+            >
+              <Printer className="h-3.5 w-3.5" />
+              Cetak Absensi
+            </button>
+          </div>
+        </div>
+
+        {filteredAbsensi.length === 0 ? (
+          <p className="px-4 py-10 text-center text-xs text-zinc-500">
+            {riwayatAbsensi.length === 0
+              ? 'Belum ada catatan absensi tersimpan.'
+              : 'Tidak ada catatan absensi pada rentang tanggal yang dipilih.'}
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 gap-3 p-4 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredAbsensi.map((item) => {
+              const photoSrc = getSafePreviewSrc(item);
+              return (
+                <article
+                  key={item.id}
+                  className="overflow-hidden rounded-lg border border-zinc-200 bg-zinc-50/40 dark:border-zinc-800 dark:bg-zinc-950/40 flex flex-col"
+                >
                   <button
                     type="button"
-                    onClick={() => deleteAbsensi(item.id)}
-                    aria-label="Hapus riwayat absensi"
-                    className="rounded p-1 text-zinc-400 hover:text-red-600 shrink-0"
+                    disabled={!photoSrc}
+                    onClick={() => photoSrc && setPreviewItem(item)}
+                    aria-label={photoSrc ? `Perbesar foto absensi ${item.jenis_absen}` : 'Foto tidak tersedia'}
+                    className={`relative block aspect-video w-full overflow-hidden bg-zinc-900 ${
+                      photoSrc ? 'cursor-zoom-in' : 'cursor-default'
+                    }`}
                   >
-                    <Trash2 className="h-3.5 w-3.5" />
+                    {photoSrc ? (
+                      <img
+                        src={photoSrc}
+                        alt={`Foto Absen ${item.jenis_absen} ${formatTanggalJamID(item.waktu_absen)}`}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-full w-full flex-col items-center justify-center gap-1 bg-zinc-100 text-zinc-400 dark:bg-zinc-900">
+                        <ImageOff className="h-5 w-5" />
+                        <span className="text-[11px]">Foto tidak tersimpan lokal</span>
+                      </div>
+                    )}
+                    <span className="absolute left-2 top-2 rounded bg-emerald-700/90 px-2 py-0.5 text-[10px] font-semibold uppercase text-white">
+                      {item.jenis_absen}
+                    </span>
                   </button>
-                </li>
-              ))}
-            </ul>
-          )}
+                  <div className="flex flex-1 items-start justify-between gap-2 p-3 text-xs">
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="font-semibold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                        {formatTanggalJamID(item.waktu_absen)}
+                      </div>
+                      <p className="text-zinc-600 dark:text-zinc-400 truncate">
+                        {item.lokasi_teks}
+                      </p>
+                      {item.latitude !== null && item.longitude !== null && (
+                        <p className="font-mono text-[10px] text-zinc-500 tabular-nums">
+                          GPS: {item.latitude}, {item.longitude}
+                        </p>
+                      )}
+                      {item.catatan && (
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          Catatan: {item.catatan}
+                        </p>
+                      )}
+                      <p className="truncate font-mono text-[10px] text-zinc-400">
+                        {item.nama_file_standar}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => deleteAbsensi(item.id)}
+                      aria-label="Hapus riwayat absensi"
+                      className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-red-600 dark:hover:bg-zinc-800 shrink-0"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* Print-Only Attendance Report */}
+      <section className="print-only print-surface space-y-4">
+        <div className="border-b-2 border-zinc-900 pb-3">
+          <h1 className="text-lg font-bold text-zinc-900">
+            REKAPITULASI ABSENSI TIMEMARK — KINERJAKU ASN
+          </h1>
+          <div className="mt-2 grid grid-cols-2 gap-1 text-xs text-zinc-700">
+            <div>Nama: <strong>{currentUser?.nama_lengkap ?? '-'}</strong></div>
+            <div>NIP: <strong className="tabular-nums">{currentUser?.nip || '-'}</strong></div>
+            <div>Jabatan: <strong>{currentUser?.jabatan || '-'}</strong></div>
+            <div>
+              Periode:{' '}
+              <strong className="tabular-nums">
+                {filterDari ? formatTanggalID(filterDari) : 'Awal'} s.d.{' '}
+                {filterSampai ? formatTanggalID(filterSampai) : 'Sekarang'}
+              </strong>
+            </div>
+          </div>
         </div>
-      </div>
+        <table className="w-full border-collapse text-[11px]">
+          <thead>
+            <tr className="bg-zinc-100">
+              <th className="border border-zinc-300 px-2 py-1.5 text-left w-8">No</th>
+              <th className="border border-zinc-300 px-2 py-1.5 text-left w-36">Foto</th>
+              <th className="border border-zinc-300 px-2 py-1.5 text-left">Tanggal &amp; Jam</th>
+              <th className="border border-zinc-300 px-2 py-1.5 text-left">Jenis</th>
+              <th className="border border-zinc-300 px-2 py-1.5 text-left">Lokasi &amp; GPS</th>
+              <th className="border border-zinc-300 px-2 py-1.5 text-left">Catatan</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filteredAbsensi.map((item, idx) => {
+              const photoSrc = getSafePreviewSrc(item);
+              return (
+                <tr key={item.id} className="break-inside-avoid">
+                  <td className="border border-zinc-300 px-2 py-1.5 tabular-nums">{idx + 1}</td>
+                  <td className="border border-zinc-300 p-1.5">
+                    {photoSrc ? (
+                      <img
+                        src={photoSrc}
+                        alt={`Absen ${item.jenis_absen}`}
+                        className="h-16 w-28 object-cover rounded"
+                      />
+                    ) : (
+                      <span className="text-[10px] text-zinc-500">Tanpa foto lokal</span>
+                    )}
+                  </td>
+                  <td className="border border-zinc-300 px-2 py-1.5 tabular-nums">
+                    {formatTanggalJamID(item.waktu_absen)}
+                  </td>
+                  <td className="border border-zinc-300 px-2 py-1.5 font-medium">
+                    {item.jenis_absen}
+                  </td>
+                  <td className="border border-zinc-300 px-2 py-1.5">
+                    <div>{item.lokasi_teks}</div>
+                    {item.latitude !== null && item.longitude !== null && (
+                      <div className="font-mono text-[10px] text-zinc-600 tabular-nums">
+                        {item.latitude}, {item.longitude}
+                      </div>
+                    )}
+                  </td>
+                  <td className="border border-zinc-300 px-2 py-1.5">{item.catatan || '-'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </section>
+
+      {/* Photo Preview Modal */}
+      {previewItem && getSafePreviewSrc(previewItem) && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/75 p-4 no-print"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setPreviewItem(null);
+          }}
+        >
+          <div className="w-full max-w-3xl overflow-hidden rounded-xl border border-zinc-700 bg-zinc-900 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-zinc-800 px-4 py-3 text-xs text-zinc-200">
+              <div>
+                <strong>Absen {previewItem.jenis_absen}</strong> · {formatTanggalJamID(previewItem.waktu_absen)}
+              </div>
+              <button
+                type="button"
+                onClick={() => setPreviewItem(null)}
+                aria-label="Tutup pratinjau foto"
+                className="rounded p-1 text-zinc-400 hover:bg-zinc-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <img
+              src={getSafePreviewSrc(previewItem)!}
+              alt={`Foto Absen ${previewItem.jenis_absen}`}
+              className="block max-h-[75vh] w-full object-contain bg-black"
+            />
+            <div className="px-4 py-2.5 text-[11px] text-zinc-400 font-mono">
+              {previewItem.lokasi_teks}
+              {previewItem.latitude !== null && previewItem.longitude !== null
+                ? ` · GPS ${previewItem.latitude}, ${previewItem.longitude}`
+                : ''}
+              {previewItem.catatan ? ` · ${previewItem.catatan}` : ''}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

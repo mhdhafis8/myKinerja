@@ -134,10 +134,12 @@ export const MasterSkpPage: React.FC = () => {
   const [pimpinanId, setPimpinanId] = useState('');
   const [kategoriSkp, setKategoriSkp] = useState<KategoriSkp>('SKP Utama');
   const [indKuantitas, setIndKuantitas] = useState('');
+  const [targetKuantitasTeks, setTargetKuantitasTeks] = useState('');
   const [targetPct, setTargetPct] = useState('100');
   const [targetJml, setTargetJml] = useState('');
   const [satuan, setSatuan] = useState('Dokumen');
   const [indWaktu, setIndWaktu] = useState('');
+  const [targetWaktuTeks, setTargetWaktuTeks] = useState('');
   const [targetHari, setTargetHari] = useState('3');
 
   // Quick paste e-Kinerja modal & clipboard fallback
@@ -156,7 +158,6 @@ export const MasterSkpPage: React.FC = () => {
   const [raSkpId, setRaSkpId] = useState(yearMasterSkp[0]?.id ?? '');
   const [raTw, setRaTw] = useState<1 | 2 | 3 | 4>(4);
   const [raUraian, setRaUraian] = useState('');
-  const [raTarget, setRaTarget] = useState('');
   const [raRealisasi, setRaRealisasi] = useState('');
   const [raStatus, setRaStatus] = useState<StatusRencanaAksi>('Berjalan');
 
@@ -189,6 +190,8 @@ export const MasterSkpPage: React.FC = () => {
             holidayDates: holidayDateSet,
             jamKerjaMulai: currentUser?.jam_kerja_mulai ?? '07:30',
             jamKerjaSelesai: currentUser?.jam_kerja_selesai ?? '16:00',
+            jamKerjaJumatMulai: currentUser?.jam_kerja_jumat_mulai ?? '07:30',
+            jamKerjaJumatSelesai: currentUser?.jam_kerja_jumat_selesai ?? '16:30',
           }).durasi_kerja_internal_hari
         )
         .filter((v) => v > 0);
@@ -217,10 +220,12 @@ export const MasterSkpPage: React.FC = () => {
     setPimpinanId(s.rhk_pimpinan_id ?? '');
     setKategoriSkp(s.kategori);
     setIndKuantitas(s.indikator_kuantitas);
+    setTargetKuantitasTeks(s.target_kuantitas_teks ?? `${s.target_kuantitas_persen}%`);
     setTargetPct(String(s.target_kuantitas_persen));
     setTargetJml(s.target_kuantitas_jumlah ? String(s.target_kuantitas_jumlah) : '');
     setSatuan(s.satuan);
     setIndWaktu(s.indikator_waktu);
+    setTargetWaktuTeks(s.target_waktu_teks ?? `${s.target_hari_kerja} Hari Kerja`);
     setTargetHari(String(s.target_hari_kerja));
     setShowSkpForm(true);
   };
@@ -233,10 +238,12 @@ export const MasterSkpPage: React.FC = () => {
     setPimpinanId(yearRhkPimpinan[0]?.id ?? '');
     setKategoriSkp('SKP Utama');
     setIndKuantitas('');
+    setTargetKuantitasTeks('100%');
     setTargetPct('100');
     setTargetJml('');
     setSatuan('Dokumen');
     setIndWaktu('Waktu penyelesaian sejak permintaan diterima');
+    setTargetWaktuTeks('3 Hari Kerja');
     setTargetHari('3');
     setShowSkpForm(true);
   };
@@ -246,10 +253,16 @@ export const MasterSkpPage: React.FC = () => {
     if (parsed.kode_rhk) setKodeRhk(parsed.kode_rhk);
     if (parsed.nama_rhk) setNamaRhk(parsed.nama_rhk);
     if (parsed.indikator_kuantitas) setIndKuantitas(parsed.indikator_kuantitas);
-    if (parsed.target_kuantitas_persen !== undefined) setTargetPct(String(parsed.target_kuantitas_persen));
+    if (parsed.target_kuantitas_persen !== undefined) {
+      setTargetPct(String(parsed.target_kuantitas_persen));
+      setTargetKuantitasTeks(`${parsed.target_kuantitas_persen}%`);
+    }
     if (parsed.satuan) setSatuan(parsed.satuan);
     if (parsed.indikator_waktu) setIndWaktu(parsed.indikator_waktu);
-    if (parsed.target_hari_kerja !== undefined) setTargetHari(String(parsed.target_hari_kerja));
+    if (parsed.target_hari_kerja !== undefined) {
+      setTargetHari(String(parsed.target_hari_kerja));
+      setTargetWaktuTeks(`${parsed.target_hari_kerja} Hari Kerja`);
+    }
     setShowQuickPaste(false);
     setQuickPasteText('');
     setShowSkpForm(true);
@@ -266,10 +279,12 @@ export const MasterSkpPage: React.FC = () => {
       nama_rhk: namaRhk.trim(),
       kategori: kategoriSkp,
       indikator_kuantitas: indKuantitas.trim(),
+      target_kuantitas_teks: targetKuantitasTeks.trim() || `${Number(targetPct) || 100}%`,
       target_kuantitas_persen: Number(targetPct) || 100,
       target_kuantitas_jumlah: targetJml ? Number(targetJml) : null,
       satuan: satuan.trim() || 'Dokumen',
       indikator_waktu: indWaktu.trim(),
+      target_waktu_teks: targetWaktuTeks.trim() || `${Math.max(1, Number(targetHari) || 3)} Hari Kerja`,
       target_hari_kerja: Math.max(1, Number(targetHari) || 3),
       is_active: true,
     });
@@ -456,14 +471,14 @@ export const MasterSkpPage: React.FC = () => {
                   <span className="font-medium text-zinc-700 dark:text-zinc-300">Aspek Kuantitas</span>
                   <p className="mt-0.5 text-zinc-500 dark:text-zinc-400">{skp.indikator_kuantitas || '-'}</p>
                   <p className="mt-1 font-mono font-medium tabular-nums text-zinc-900 dark:text-zinc-100">
-                    Target {skp.target_kuantitas_persen}% · Realisasi {persen}% ({selesai}/{masuk})
+                    Target {skp.target_kuantitas_teks || `${skp.target_kuantitas_persen}%`} · Realisasi {persen}% ({selesai}/{masuk})
                   </p>
                 </div>
                 <div>
                   <span className="font-medium text-zinc-700 dark:text-zinc-300">Aspek Waktu</span>
                   <p className="mt-0.5 text-zinc-500 dark:text-zinc-400">{skp.indikator_waktu || '-'}</p>
                   <p className="mt-1 font-mono font-medium tabular-nums text-zinc-900 dark:text-zinc-100">
-                    Target {skp.target_hari_kerja} hr · Rerata {avgWaktu !== null ? `${formatAngkaID(avgWaktu)} hr` : '—'}
+                    Target {skp.target_waktu_teks || `${skp.target_hari_kerja} hr`} · Rerata {avgWaktu !== null ? `${formatAngkaID(avgWaktu)} hr` : '—'}
                   </p>
                 </div>
               </div>
@@ -591,12 +606,11 @@ export const MasterSkpPage: React.FC = () => {
                 tahun: selectedTahun,
                 triwulan: raTw,
                 uraian_rencana_aksi: raUraian,
-                target_aksi: raTarget,
+                target_aksi: '',
                 realisasi_aksi: raRealisasi,
                 status: raStatus,
               });
               setRaUraian('');
-              setRaTarget('');
               setRaRealisasi('');
             }}
             className="grid grid-cols-1 gap-3 rounded-xl border border-zinc-200 bg-white p-4 sm:grid-cols-6 dark:border-zinc-800 dark:bg-zinc-900"
@@ -624,16 +638,10 @@ export const MasterSkpPage: React.FC = () => {
               ))}
             </select>
             <input
-              value={raTarget}
-              onChange={(e) => setRaTarget(e.target.value)}
-              placeholder="Target (mis. 3 dokumen)"
-              className="rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-            />
-            <input
               value={raRealisasi}
               onChange={(e) => setRaRealisasi(e.target.value)}
-              placeholder="Realisasi"
-              className="rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-xs dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+              placeholder="Realisasi (opsional)"
+              className="rounded-lg border border-zinc-300 bg-white px-2.5 py-2 text-xs sm:col-span-2 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
             />
             <select
               value={raStatus}
@@ -666,7 +674,7 @@ export const MasterSkpPage: React.FC = () => {
                   <th className="px-4 py-2.5">RHK</th>
                   <th className="px-4 py-2.5">Triwulan</th>
                   <th className="px-4 py-2.5">Uraian Rencana Aksi</th>
-                  <th className="px-4 py-2.5">Target / Realisasi</th>
+                  <th className="px-4 py-2.5">Realisasi</th>
                   <th className="px-4 py-2.5">Status</th>
                   <th className="px-4 py-2.5"></th>
                 </tr>
@@ -690,7 +698,7 @@ export const MasterSkpPage: React.FC = () => {
                       </td>
                       <td className="px-4 py-2.5">{ra.uraian_rencana_aksi}</td>
                       <td className="px-4 py-2.5 text-zinc-500">
-                        {ra.target_aksi || '-'} / {ra.realisasi_aksi || '-'}
+                        {ra.realisasi_aksi || '-'}
                       </td>
                       <td className="px-4 py-2.5 font-medium">{ra.status}</td>
                       <td className="px-4 py-2.5 text-right">
@@ -942,28 +950,27 @@ export const MasterSkpPage: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-3 gap-3">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                    Target Kuantitas (%)
-                  </label>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <div className="mb-1 flex items-center justify-between text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    <span>Target Kuantitas (Bebas)</span>
+                    <CopyPasteButtons
+                      label="Target Kuantitas"
+                      value={targetKuantitasTeks}
+                      onPaste={setTargetKuantitasTeks}
+                      onFallbackPaste={(fn) => setFallbackPasteTarget(() => fn)}
+                    />
+                  </div>
                   <input
-                    type="number"
-                    value={targetPct}
-                    onChange={(e) => setTargetPct(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                    Target Jumlah
-                  </label>
-                  <input
-                    type="number"
-                    value={targetJml}
-                    onChange={(e) => setTargetJml(e.target.value)}
-                    placeholder="Opsional"
-                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                    value={targetKuantitasTeks}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setTargetKuantitasTeks(val);
+                      const pctMatch = val.match(/(\d+(?:[.,]\d+)?)\s*%/);
+                      if (pctMatch) setTargetPct(pctMatch[1].replace(',', '.'));
+                    }}
+                    placeholder="Mis. 100%, 12 Dokumen, 4 Laporan"
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                   />
                 </div>
                 <div>
@@ -979,7 +986,34 @@ export const MasterSkpPage: React.FC = () => {
                   <input
                     value={satuan}
                     onChange={(e) => setSatuan(e.target.value)}
+                    placeholder="Dokumen, Laporan, %"
                     className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    Acuan Persentase (%)
+                  </label>
+                  <input
+                    type="number"
+                    value={targetPct}
+                    onChange={(e) => setTargetPct(e.target.value)}
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    Target Jumlah (Opsional)
+                  </label>
+                  <input
+                    type="number"
+                    value={targetJml}
+                    onChange={(e) => setTargetJml(e.target.value)}
+                    placeholder="Mis. 12"
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                   />
                 </div>
               </div>
@@ -1001,10 +1035,32 @@ export const MasterSkpPage: React.FC = () => {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="sm:col-span-2">
+                  <div className="mb-1 flex items-center justify-between text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                    <span>Target Aspek Waktu (Bebas)</span>
+                    <CopyPasteButtons
+                      label="Target Aspek Waktu"
+                      value={targetWaktuTeks}
+                      onPaste={setTargetWaktuTeks}
+                      onFallbackPaste={(fn) => setFallbackPasteTarget(() => fn)}
+                    />
+                  </div>
+                  <input
+                    value={targetWaktuTeks}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setTargetWaktuTeks(val);
+                      const dayMatch = val.match(/(\d+)\s*hari/i);
+                      if (dayMatch) setTargetHari(dayMatch[1]);
+                    }}
+                    placeholder="Mis. 3 Hari Kerja, H-3, 1 Bulan, 12 Bulan"
+                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                  />
+                </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                    Target Hari Kerja
+                    Acuan Hitung (Hari Kerja)
                   </label>
                   <input
                     type="number"
@@ -1012,22 +1068,24 @@ export const MasterSkpPage: React.FC = () => {
                     value={targetHari}
                     onChange={(e) => setTargetHari(e.target.value)}
                     required
+                    title="Angka hari kerja dipakai sistem untuk menghitung status Target Kinerja otomatis"
                     className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm tabular-nums dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
                   />
                 </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
-                    Kategori SKP
-                  </label>
-                  <select
-                    value={kategoriSkp}
-                    onChange={(e) => setKategoriSkp(e.target.value as KategoriSkp)}
-                    className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
-                  >
-                    <option value="SKP Utama">SKP Utama</option>
-                    <option value="Tambahan">Tambahan</option>
-                  </select>
-                </div>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-medium text-zinc-700 dark:text-zinc-300">
+                  Kategori SKP
+                </label>
+                <select
+                  value={kategoriSkp}
+                  onChange={(e) => setKategoriSkp(e.target.value as KategoriSkp)}
+                  className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+                >
+                  <option value="SKP Utama">SKP Utama</option>
+                  <option value="Tambahan">Tambahan</option>
+                </select>
               </div>
 
               <div className="flex justify-end gap-2 border-t border-zinc-200 pt-3 dark:border-zinc-800">

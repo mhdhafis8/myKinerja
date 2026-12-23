@@ -18,7 +18,7 @@ import {
 } from 'lucide-react';
 import type { AppRoute } from '../types/kinerja';
 import { useKinerja } from '../store/useKinerjaStore';
-import { getInitials } from '../lib/dateUtils';
+import { getInitials, getQuarter, getQuarterLabel } from '../lib/dateUtils';
 import { PWAInstallButton } from './PWAInstallButton';
 import { FloatingActiveTimerBar } from './FloatingActiveTimerBar';
 import { OfflineIndicator } from './OfflineIndicator';
@@ -64,6 +64,9 @@ export const AppShell: React.FC<AppShellProps> = ({ route, onNavigate, children 
     availableTahun,
   } = useKinerja();
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
+  const currentNow = React.useMemo(() => new Date(), []);
+  const currentQuarterLabel = getQuarterLabel(getQuarter(currentNow));
+  const currentYear = currentNow.getFullYear();
 
   const visibleNav = NAV_ITEMS.filter(
     (item) => !item.adminOnly || currentUser?.role === 'admin'
@@ -157,6 +160,15 @@ export const AppShell: React.FC<AppShellProps> = ({ route, onNavigate, children 
           </div>
 
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <span
+              data-testid="active-quarter-badge"
+              title={`Triwulan berjalan: ${currentQuarterLabel} ${currentYear}`}
+              className="inline-flex h-9 items-center gap-1 rounded-lg border border-emerald-700/25 bg-emerald-700/10 px-2 sm:px-2.5 text-[11px] font-semibold text-emerald-800 dark:border-emerald-500/30 dark:bg-emerald-500/15 dark:text-emerald-300 whitespace-nowrap tabular-nums"
+            >
+              <span className="hidden lg:inline">Berjalan:</span>
+              <span>{currentQuarterLabel}</span>
+              <span className="hidden sm:inline">{currentYear}</span>
+            </span>
             <label className="inline-flex h-9 items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 px-2 text-xs font-medium text-zinc-700 dark:border-zinc-800 dark:bg-zinc-950 dark:text-zinc-200">
               <Calendar className="h-3.5 w-3.5 text-emerald-700 dark:text-emerald-400 shrink-0" />
               <select

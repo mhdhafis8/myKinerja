@@ -11,6 +11,8 @@ export interface Profile {
   batas_pengingat_timer_jam: number;
   jam_kerja_mulai: string; // '07:30'
   jam_kerja_selesai: string; // '16:00'
+  jam_kerja_jumat_mulai?: string; // '07:30'
+  jam_kerja_jumat_selesai?: string; // '16:30'
   created_at: string;
 }
 
@@ -37,9 +39,11 @@ export interface MasterSkp {
   indikator_kuantitas: string;
   target_kuantitas_persen: number;
   target_kuantitas_jumlah?: number | null;
+  target_kuantitas_teks?: string | null; // contoh: '100%', '12 Dokumen', '4 Laporan'
   satuan: string;
   indikator_waktu: string;
   target_hari_kerja: number;
+  target_waktu_teks?: string | null; // contoh: '3 Hari Kerja', 'H-3', '1 Bulan'
   is_active: boolean;
   created_at: string;
 }

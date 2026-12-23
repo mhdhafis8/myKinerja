@@ -78,6 +78,8 @@ export const BerandaPage: React.FC<BerandaPageProps> = ({ onNavigate }) => {
           holidayDates: holidayDateSet,
           jamKerjaMulai: currentUser?.jam_kerja_mulai ?? '07:30',
           jamKerjaSelesai: currentUser?.jam_kerja_selesai ?? '16:00',
+          jamKerjaJumatMulai: currentUser?.jam_kerja_jumat_mulai ?? '07:30',
+          jamKerjaJumatSelesai: currentUser?.jam_kerja_jumat_selesai ?? '16:30',
         })
       );
     }
