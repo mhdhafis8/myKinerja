@@ -133,7 +133,7 @@ function strOrNull($v, int $maxLen = 2000): ?string {
     return function_exists('mb_substr') ? mb_substr($s, 0, $maxLen) : substr($s, 0, $maxLen);
 }
 
-function strVal($v, int $maxLen = 2000, string $default = ''): string {
+function cleanStr($v, int $maxLen = 2000, string $default = ''): string {
     if ($v === null) return $default;
     $s = trim((string)$v);
     return function_exists('mb_substr') ? mb_substr($s, 0, $maxLen) : substr($s, 0, $maxLen);
@@ -604,8 +604,8 @@ if ($s0 === 'health' && $method === 'GET') {
 if ($s0 === 'auth') {
     if ($s1 === 'register' && $method === 'POST') {
         $body = readJsonBody();
-        $nama = strVal($body['nama_lengkap'] ?? '', 180);
-        $email = strtolower(strVal($body['email'] ?? '', 190));
+        $nama = cleanStr($body['nama_lengkap'] ?? '', 180);
+        $email = strtolower(cleanStr($body['email'] ?? '', 190));
         $password = (string)($body['password'] ?? '');
         $nip = strOrNull($body['nip'] ?? null, 40);
         $jabatan = strOrNull($body['jabatan'] ?? null, 180);
@@ -658,7 +658,7 @@ if ($s0 === 'auth') {
 
     if ($s1 === 'login' && $method === 'POST') {
         $body = readJsonBody();
-        $email = strtolower(strVal($body['email'] ?? '', 190));
+        $email = strtolower(cleanStr($body['email'] ?? '', 190));
         $password = (string)($body['password'] ?? '');
         if ($email === '' || $password === '') {
             fail(400, 'Email dan kata sandi wajib diisi.');
@@ -710,7 +710,7 @@ if ($s0 === 'bootstrap' && $method === 'GET') {
 // 4. Profile (milik sendiri)
 if ($s0 === 'profile' && ($method === 'PATCH' || $method === 'PUT')) {
     $body = readJsonBody();
-    $nama = strVal($body['nama_lengkap'] ?? $me['nama_lengkap'], 180);
+    $nama = cleanStr($body['nama_lengkap'] ?? $me['nama_lengkap'], 180);
     if ($nama === '') fail(400, 'Nama lengkap tidak boleh kosong.');
     $nip = array_key_exists('nip', $body) ? strOrNull($body['nip'], 40) : $me['nip'];
     $jabatan = array_key_exists('jabatan', $body) ? strOrNull($body['jabatan'], 180) : $me['jabatan'];
@@ -778,7 +778,7 @@ if ($s0 === 'hari-libur') {
         foreach ($rows as $r) {
             if (!is_array($r)) continue;
             $tgl = toMysqlDate($r['tanggal'] ?? null);
-            $ket = strVal($r['keterangan'] ?? '', 255);
+            $ket = cleanStr($r['keterangan'] ?? '', 255);
             if ($tgl && $ket !== '') {
                 $ins->execute(['lib-' . str_replace('-', '', $tgl), $tgl, $ket, $uid]);
                 $imported++;
@@ -792,7 +792,7 @@ if ($s0 === 'hari-libur') {
         requireAdmin($me);
         $body = readJsonBody();
         $tgl = toMysqlDate($body['tanggal'] ?? null);
-        $ket = strVal($body['keterangan'] ?? '', 255);
+        $ket = cleanStr($body['keterangan'] ?? '', 255);
         if (!$tgl || $ket === '') fail(400, 'Tanggal dan keterangan wajib diisi.');
         $id = sanitizeClientId($body['id'] ?? null, 'lib');
         $st = $pdo->prepare(
@@ -810,7 +810,7 @@ if ($s0 === 'hari-libur') {
         requireAdmin($me);
         $body = readJsonBody();
         $tgl = toMysqlDate($body['tanggal'] ?? null);
-        $ket = strVal($body['keterangan'] ?? '', 255);
+        $ket = cleanStr($body['keterangan'] ?? '', 255);
         if (!$tgl || $ket === '') fail(400, 'Tanggal dan keterangan wajib diisi.');
         $st = $pdo->prepare('UPDATE hari_libur SET tanggal = ?, keterangan = ? WHERE id = ?');
         $st->execute([$tgl, $ket, $s1]);
@@ -840,9 +840,9 @@ if ($s0 === 'master-rhk-pimpinan') {
             $id = genId('rhkp');
         }
         $tahun = max(2020, min(2100, (int)($b['tahun'] ?? gmdate('Y'))));
-        $kode = strVal($b['kode_pimpinan'] ?? '', 32);
-        $uraian = strVal($b['uraian_rhk_pimpinan'] ?? '', 2000);
-        $jabatan = strVal($b['jabatan_pimpinan'] ?? '', 180);
+        $kode = cleanStr($b['kode_pimpinan'] ?? '', 32);
+        $uraian = cleanStr($b['uraian_rhk_pimpinan'] ?? '', 2000);
+        $jabatan = cleanStr($b['jabatan_pimpinan'] ?? '', 180);
         if ($kode === '' || $uraian === '') fail(400, 'Kode dan uraian RHK pimpinan wajib diisi.');
         $pdo->prepare(
             'INSERT INTO master_rhk_pimpinan (id, user_id, tahun, kode_pimpinan, uraian_rhk_pimpinan, jabatan_pimpinan)
@@ -856,9 +856,9 @@ if ($s0 === 'master-rhk-pimpinan') {
     if (($method === 'PUT' || $method === 'PATCH') && $s1 !== '') {
         $b = readJsonBody();
         $tahun = max(2020, min(2100, (int)($b['tahun'] ?? gmdate('Y'))));
-        $kode = strVal($b['kode_pimpinan'] ?? '', 32);
-        $uraian = strVal($b['uraian_rhk_pimpinan'] ?? '', 2000);
-        $jabatan = strVal($b['jabatan_pimpinan'] ?? '', 180);
+        $kode = cleanStr($b['kode_pimpinan'] ?? '', 32);
+        $uraian = cleanStr($b['uraian_rhk_pimpinan'] ?? '', 2000);
+        $jabatan = cleanStr($b['jabatan_pimpinan'] ?? '', 180);
         if ($kode === '' || $uraian === '') fail(400, 'Kode dan uraian RHK pimpinan wajib diisi.');
         $pdo->prepare(
             'UPDATE master_rhk_pimpinan SET tahun = ?, kode_pimpinan = ?, uraian_rhk_pimpinan = ?, jabatan_pimpinan = ?
@@ -973,8 +973,8 @@ if ($s0 === 'master-skp') {
         $pimpId = strOrNull($b['rhk_pimpinan_id'] ?? null, 64);
         if ($pimpId !== null) assertOwned($pdo, 'master_rhk_pimpinan', $pimpId, $uid);
         $tahun = max(2020, min(2100, (int)($b['tahun'] ?? gmdate('Y'))));
-        $kode = strVal($b['kode_rhk'] ?? '', 32);
-        $nama = strVal($b['nama_rhk'] ?? '', 2000);
+        $kode = cleanStr($b['kode_rhk'] ?? '', 32);
+        $nama = cleanStr($b['nama_rhk'] ?? '', 2000);
         if ($kode === '' || $nama === '') fail(400, 'Kode dan nama RHK wajib diisi.');
         $kat = in_array($b['kategori'] ?? '', ['SKP Utama', 'Tambahan'], true) ? (string)$b['kategori'] : 'SKP Utama';
         $pdo->prepare(
@@ -984,12 +984,12 @@ if ($s0 === 'master-skp') {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([
             $id, $uid, $tahun, $pimpId, $kode, $nama, $kat,
-            strVal($b['indikator_kuantitas'] ?? '', 1000),
+            cleanStr($b['indikator_kuantitas'] ?? '', 1000),
             max(0, min(1000, (float)($b['target_kuantitas_persen'] ?? 100))),
             isset($b['target_kuantitas_jumlah']) && $b['target_kuantitas_jumlah'] !== null && $b['target_kuantitas_jumlah'] !== ''
                 ? max(0, (int)$b['target_kuantitas_jumlah']) : null,
-            strVal($b['satuan'] ?? 'Dokumen', 64, 'Dokumen'),
-            strVal($b['indikator_waktu'] ?? '', 1000),
+            cleanStr($b['satuan'] ?? 'Dokumen', 64, 'Dokumen'),
+            cleanStr($b['indikator_waktu'] ?? '', 1000),
             max(1, min(365, (int)($b['target_hari_kerja'] ?? 3))),
             isset($b['is_active']) ? ($b['is_active'] ? 1 : 0) : 1,
         ]);
@@ -1003,8 +1003,8 @@ if ($s0 === 'master-skp') {
         $pimpId = strOrNull($b['rhk_pimpinan_id'] ?? null, 64);
         if ($pimpId !== null) assertOwned($pdo, 'master_rhk_pimpinan', $pimpId, $uid);
         $tahun = max(2020, min(2100, (int)($b['tahun'] ?? gmdate('Y'))));
-        $kode = strVal($b['kode_rhk'] ?? '', 32);
-        $nama = strVal($b['nama_rhk'] ?? '', 2000);
+        $kode = cleanStr($b['kode_rhk'] ?? '', 32);
+        $nama = cleanStr($b['nama_rhk'] ?? '', 2000);
         if ($kode === '' || $nama === '') fail(400, 'Kode dan nama RHK wajib diisi.');
         $kat = in_array($b['kategori'] ?? '', ['SKP Utama', 'Tambahan'], true) ? (string)$b['kategori'] : 'SKP Utama';
         $pdo->prepare(
@@ -1014,12 +1014,12 @@ if ($s0 === 'master-skp') {
              WHERE id = ? AND user_id = ?'
         )->execute([
             $tahun, $pimpId, $kode, $nama, $kat,
-            strVal($b['indikator_kuantitas'] ?? '', 1000),
+            cleanStr($b['indikator_kuantitas'] ?? '', 1000),
             max(0, min(1000, (float)($b['target_kuantitas_persen'] ?? 100))),
             isset($b['target_kuantitas_jumlah']) && $b['target_kuantitas_jumlah'] !== null && $b['target_kuantitas_jumlah'] !== ''
                 ? max(0, (int)$b['target_kuantitas_jumlah']) : null,
-            strVal($b['satuan'] ?? 'Dokumen', 64, 'Dokumen'),
-            strVal($b['indikator_waktu'] ?? '', 1000),
+            cleanStr($b['satuan'] ?? 'Dokumen', 64, 'Dokumen'),
+            cleanStr($b['indikator_waktu'] ?? '', 1000),
             max(1, min(365, (int)($b['target_hari_kerja'] ?? 3))),
             isset($b['is_active']) ? ($b['is_active'] ? 1 : 0) : 1,
             $s1, $uid,
@@ -1042,7 +1042,7 @@ if ($s0 === 'rencana-aksi') {
     if ($method === 'POST' && $s1 === '') {
         $b = readJsonBody();
         $id = sanitizeClientId($b['id'] ?? null, 'ra');
-        $skpId = strVal($b['skp_id'] ?? '', 64);
+        $skpId = cleanStr($b['skp_id'] ?? '', 64);
         assertOwned($pdo, 'master_skp', $skpId, $uid);
         $tw = max(1, min(4, (int)($b['triwulan'] ?? 1)));
         $status = in_array($b['status'] ?? '', ['Belum Mulai', 'Berjalan', 'Tercapai'], true)
@@ -1052,9 +1052,9 @@ if ($s0 === 'rencana-aksi') {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([
             $id, $uid, $skpId, max(2020, min(2100, (int)($b['tahun'] ?? gmdate('Y')))), $tw,
-            strVal($b['uraian_rencana_aksi'] ?? '', 2000),
-            strVal($b['target_aksi'] ?? '', 255),
-            strVal($b['realisasi_aksi'] ?? '', 255),
+            cleanStr($b['uraian_rencana_aksi'] ?? '', 2000),
+            cleanStr($b['target_aksi'] ?? '', 255),
+            cleanStr($b['realisasi_aksi'] ?? '', 255),
             $status,
         ]);
         $g = $pdo->prepare('SELECT * FROM rencana_aksi_triwulan WHERE id = ? AND user_id = ?');
@@ -1064,7 +1064,7 @@ if ($s0 === 'rencana-aksi') {
 
     if (($method === 'PUT' || $method === 'PATCH') && $s1 !== '') {
         $b = readJsonBody();
-        $skpId = strVal($b['skp_id'] ?? '', 64);
+        $skpId = cleanStr($b['skp_id'] ?? '', 64);
         assertOwned($pdo, 'master_skp', $skpId, $uid);
         $tw = max(1, min(4, (int)($b['triwulan'] ?? 1)));
         $status = in_array($b['status'] ?? '', ['Belum Mulai', 'Berjalan', 'Tercapai'], true)
@@ -1074,9 +1074,9 @@ if ($s0 === 'rencana-aksi') {
                 target_aksi = ?, realisasi_aksi = ?, status = ? WHERE id = ? AND user_id = ?'
         )->execute([
             $skpId, max(2020, min(2100, (int)($b['tahun'] ?? gmdate('Y')))), $tw,
-            strVal($b['uraian_rencana_aksi'] ?? '', 2000),
-            strVal($b['target_aksi'] ?? '', 255),
-            strVal($b['realisasi_aksi'] ?? '', 255),
+            cleanStr($b['uraian_rencana_aksi'] ?? '', 2000),
+            cleanStr($b['target_aksi'] ?? '', 255),
+            cleanStr($b['realisasi_aksi'] ?? '', 255),
             $status, $s1, $uid,
         ]);
         $g = $pdo->prepare('SELECT * FROM rencana_aksi_triwulan WHERE id = ? AND user_id = ?');
@@ -1097,7 +1097,7 @@ if ($s0 === 'rhk-snapshots') {
     if ($method === 'POST' && $s1 === '') {
         $b = readJsonBody();
         $id = sanitizeClientId($b['id'] ?? null, 'snap');
-        $skpId = strVal($b['skp_id'] ?? '', 64);
+        $skpId = cleanStr($b['skp_id'] ?? '', 64);
         assertOwned($pdo, 'master_skp', $skpId, $uid);
         $tipe = in_array($b['tipe_periode'] ?? '', ['bulanan', 'triwulanan', 'tahunan'], true)
             ? (string)$b['tipe_periode'] : 'bulanan';
@@ -1105,7 +1105,7 @@ if ($s0 === 'rhk-snapshots') {
             'INSERT INTO rhk_historis_snapshot (id, user_id, skp_id, tipe_periode, label_periode, capaian_kuantitas_persen, rerata_waktu_hari_kerja)
              VALUES (?, ?, ?, ?, ?, ?, ?)'
         )->execute([
-            $id, $uid, $skpId, $tipe, strVal($b['label_periode'] ?? '', 80),
+            $id, $uid, $skpId, $tipe, cleanStr($b['label_periode'] ?? '', 80),
             max(0, min(1000, (float)($b['capaian_kuantitas_persen'] ?? 0))),
             max(0, min(365, (float)($b['rerata_waktu_hari_kerja'] ?? 0))),
         ]);
@@ -1116,7 +1116,7 @@ if ($s0 === 'rhk-snapshots') {
 
     if (($method === 'PUT' || $method === 'PATCH') && $s1 !== '') {
         $b = readJsonBody();
-        $skpId = strVal($b['skp_id'] ?? '', 64);
+        $skpId = cleanStr($b['skp_id'] ?? '', 64);
         assertOwned($pdo, 'master_skp', $skpId, $uid);
         $tipe = in_array($b['tipe_periode'] ?? '', ['bulanan', 'triwulanan', 'tahunan'], true)
             ? (string)$b['tipe_periode'] : 'bulanan';
@@ -1124,7 +1124,7 @@ if ($s0 === 'rhk-snapshots') {
             'UPDATE rhk_historis_snapshot SET skp_id = ?, tipe_periode = ?, label_periode = ?,
                 capaian_kuantitas_persen = ?, rerata_waktu_hari_kerja = ? WHERE id = ? AND user_id = ?'
         )->execute([
-            $skpId, $tipe, strVal($b['label_periode'] ?? '', 80),
+            $skpId, $tipe, cleanStr($b['label_periode'] ?? '', 80),
             max(0, min(1000, (float)($b['capaian_kuantitas_persen'] ?? 0))),
             max(0, min(365, (float)($b['rerata_waktu_hari_kerja'] ?? 0))),
             $s1, $uid,
@@ -1152,8 +1152,8 @@ if ($s0 === 'master-tim') {
             'INSERT INTO master_tim (id, user_id, nama_tim, nomor_sk, peran, deskripsi_tugas, periode_mulai, periode_selesai, status)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([
-            $id, $uid, strVal($b['nama_tim'] ?? '', 255), strVal($b['nomor_sk'] ?? '', 120),
-            strVal($b['peran'] ?? '', 120), strVal($b['deskripsi_tugas'] ?? '', 2000),
+            $id, $uid, cleanStr($b['nama_tim'] ?? '', 255), cleanStr($b['nomor_sk'] ?? '', 120),
+            cleanStr($b['peran'] ?? '', 120), cleanStr($b['deskripsi_tugas'] ?? '', 2000),
             toMysqlDate($b['periode_mulai'] ?? null), toMysqlDate($b['periode_selesai'] ?? null), $status,
         ]);
         $g = $pdo->prepare('SELECT * FROM master_tim WHERE id = ? AND user_id = ?');
@@ -1168,8 +1168,8 @@ if ($s0 === 'master-tim') {
             'UPDATE master_tim SET nama_tim = ?, nomor_sk = ?, peran = ?, deskripsi_tugas = ?,
                 periode_mulai = ?, periode_selesai = ?, status = ? WHERE id = ? AND user_id = ?'
         )->execute([
-            strVal($b['nama_tim'] ?? '', 255), strVal($b['nomor_sk'] ?? '', 120),
-            strVal($b['peran'] ?? '', 120), strVal($b['deskripsi_tugas'] ?? '', 2000),
+            cleanStr($b['nama_tim'] ?? '', 255), cleanStr($b['nomor_sk'] ?? '', 120),
+            cleanStr($b['peran'] ?? '', 120), cleanStr($b['deskripsi_tugas'] ?? '', 2000),
             toMysqlDate($b['periode_mulai'] ?? null), toMysqlDate($b['periode_selesai'] ?? null),
             $status, $s1, $uid,
         ]);
@@ -1200,7 +1200,7 @@ if ($s0 === 'tugas') {
         if ($skpId !== null) assertOwned($pdo, 'master_skp', $skpId, $uid);
         if ($timId !== null) assertOwned($pdo, 'master_tim', $timId, $uid);
 
-        $judul = strVal($b['judul_pekerjaan'] ?? '', 255);
+        $judul = cleanStr($b['judul_pekerjaan'] ?? '', 255);
         if ($judul === '') fail(400, 'Judul pekerjaan wajib diisi.');
 
         $sumber = in_array($b['sumber_tugas'] ?? '', $validSumber, true) ? (string)$b['sumber_tugas'] : 'Disposisi';
@@ -1216,7 +1216,7 @@ if ($s0 === 'tugas') {
                 deadline_est, selesai_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([
-            $id, $uid, $judul, strVal($b['deskripsi'] ?? '', 4000), $sumber,
+            $id, $uid, $judul, cleanStr($b['deskripsi'] ?? '', 4000), $sumber,
             strOrNull($b['asal_disposisi'] ?? null, 180), strOrNull($b['nomor_surat'] ?? null, 120),
             toMysqlDate($b['tanggal_surat'] ?? null), $kategori, $skpId, $timId,
             isset($b['target_hari_kerja_override']) && $b['target_hari_kerja_override'] !== null && $b['target_hari_kerja_override'] !== ''
@@ -1251,7 +1251,7 @@ if ($s0 === 'tugas') {
         if ($skpId !== null) assertOwned($pdo, 'master_skp', $skpId, $uid);
         if ($timId !== null) assertOwned($pdo, 'master_tim', $timId, $uid);
 
-        $judul = array_key_exists('judul_pekerjaan', $b) ? strVal($b['judul_pekerjaan'], 255) : (string)$curr['judul_pekerjaan'];
+        $judul = array_key_exists('judul_pekerjaan', $b) ? cleanStr($b['judul_pekerjaan'], 255) : (string)$curr['judul_pekerjaan'];
         if ($judul === '') fail(400, 'Judul pekerjaan tidak boleh kosong.');
 
         $sumber = isset($b['sumber_tugas']) && in_array($b['sumber_tugas'], $validSumber, true)
@@ -1272,7 +1272,7 @@ if ($s0 === 'tugas') {
              WHERE id = ? AND user_id = ?'
         )->execute([
             $judul,
-            array_key_exists('deskripsi', $b) ? strVal($b['deskripsi'], 4000) : $curr['deskripsi'],
+            array_key_exists('deskripsi', $b) ? cleanStr($b['deskripsi'], 4000) : $curr['deskripsi'],
             $sumber,
             array_key_exists('asal_disposisi', $b) ? strOrNull($b['asal_disposisi'], 180) : $curr['asal_disposisi'],
             array_key_exists('nomor_surat', $b) ? strOrNull($b['nomor_surat'], 120) : $curr['nomor_surat'],
@@ -1310,7 +1310,7 @@ if ($s0 === 'sesi-kerja') {
     if ($method === 'POST' && $s1 === '') {
         $b = readJsonBody();
         $id = sanitizeClientId($b['id'] ?? null, 'ses');
-        $tugasId = strVal($b['tugas_id'] ?? '', 64);
+        $tugasId = cleanStr($b['tugas_id'] ?? '', 64);
         assertOwned($pdo, 'tugas_aktif', $tugasId, $uid);
         $pdo->prepare(
             'INSERT INTO sesi_kerja (id, user_id, tugas_id, waktu_mulai, waktu_selesai, durasi_menit, catatan_sesi, is_manual_edit)
@@ -1335,7 +1335,7 @@ if ($s0 === 'sesi-kerja') {
         if (!$curr) fail(404, 'Sesi kerja tidak ditemukan.');
 
         $b = readJsonBody();
-        $tugasId = isset($b['tugas_id']) ? strVal($b['tugas_id'], 64) : (string)$curr['tugas_id'];
+        $tugasId = isset($b['tugas_id']) ? cleanStr($b['tugas_id'], 64) : (string)$curr['tugas_id'];
         assertOwned($pdo, 'tugas_aktif', $tugasId, $uid);
         $pdo->prepare(
             'UPDATE sesi_kerja SET tugas_id = ?, waktu_mulai = ?, waktu_selesai = ?,
@@ -1367,7 +1367,7 @@ if ($s0 === 'log-status') {
     if ($method === 'POST' && $s1 === '') {
         $b = readJsonBody();
         $id = sanitizeClientId($b['id'] ?? null, 'log');
-        $tugasId = strVal($b['tugas_id'] ?? '', 64);
+        $tugasId = cleanStr($b['tugas_id'] ?? '', 64);
         assertOwned($pdo, 'tugas_aktif', $tugasId, $uid);
         $pdo->prepare(
             'INSERT INTO log_status (id, user_id, tugas_id, status_lama, status_baru, berubah_at, catatan)
@@ -1375,7 +1375,7 @@ if ($s0 === 'log-status') {
         )->execute([
             $id, $uid, $tugasId,
             strOrNull($b['status_lama'] ?? null, 40),
-            strVal($b['status_baru'] ?? '', 40),
+            cleanStr($b['status_baru'] ?? '', 40),
             toMysqlDateTime($b['berubah_at'] ?? null, true),
             strOrNull($b['catatan'] ?? null, 2000),
         ]);
@@ -1390,7 +1390,7 @@ if ($s0 === 'bukti-dukung') {
     if ($method === 'POST' && $s1 === '') {
         $b = readJsonBody();
         $id = sanitizeClientId($b['id'] ?? null, 'bkt');
-        $tugasId = strVal($b['tugas_id'] ?? '', 64);
+        $tugasId = cleanStr($b['tugas_id'] ?? '', 64);
         assertOwned($pdo, 'tugas_aktif', $tugasId, $uid);
         $sesiId = strOrNull($b['sesi_id'] ?? null, 64);
         if ($sesiId !== null) assertOwned($pdo, 'sesi_kerja', $sesiId, $uid);
@@ -1403,10 +1403,10 @@ if ($s0 === 'bukti-dukung') {
              VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
         )->execute([
             $id, $uid, $tugasId, $sesiId, $sumber,
-            strVal($b['nama_file_asli'] ?? '', 255),
-            strVal($b['nama_file_standar'] ?? '', 255),
+            cleanStr($b['nama_file_asli'] ?? '', 255),
+            cleanStr($b['nama_file_standar'] ?? '', 255),
             max(0, (int)($b['ukuran_bytes'] ?? 0)),
-            strVal($b['mime_type'] ?? 'application/octet-stream', 160, 'application/octet-stream'),
+            cleanStr($b['mime_type'] ?? 'application/octet-stream', 160, 'application/octet-stream'),
             strOrNull($b['onedrive_item_id'] ?? null, 180),
             strOrNull($b['onedrive_path'] ?? null, 500),
             $url,
@@ -1439,9 +1439,9 @@ if ($s0 === 'riwayat-absensi') {
             $id, $uid, $jenis, toMysqlDateTime($b['waktu_absen'] ?? null, true),
             isset($b['latitude']) && is_numeric($b['latitude']) ? (float)$b['latitude'] : null,
             isset($b['longitude']) && is_numeric($b['longitude']) ? (float)$b['longitude'] : null,
-            strVal($b['lokasi_teks'] ?? '', 255),
+            cleanStr($b['lokasi_teks'] ?? '', 255),
             strOrNull($b['catatan'] ?? null, 2000),
-            strVal($b['nama_file_standar'] ?? '', 255),
+            cleanStr($b['nama_file_standar'] ?? '', 255),
             strOrNull($b['onedrive_item_id'] ?? null, 180),
             strOrNull($b['onedrive_path'] ?? null, 500),
             $url,
