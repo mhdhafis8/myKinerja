@@ -1,0 +1,6 @@
+{
+  "name": "KinerjaKu ASN",
+  "description": "Sistem pengelolaan kinerja ASN multi-user berbasis RHK & SKP, timer sesi kerja stop-and-go, bukti dukung OneDrive, laporan Excel/PDF, dan absensi timemark.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
