@@ -1,0 +1,20 @@
+---
+# Konfigurasi deployment cPanel Git™ Version Control untuk KinerjaKu ASN.
+# Arahkan cPanel Git™ ke branch "deploy" (dibuat otomatis oleh GitHub Actions
+# dari folder dist/ sehingga server cPanel tidak perlu menjalankan npm run build).
+#
+# PENTING:
+# 1. Pastikan DEPLOYPATH sesuai Document Root domain mykinerja.my.id
+#    (cek di cPanel -> Domains).
+# 2. File api/config.php di server TIDAK pernah ditimpa oleh file ini.
+deployment:
+  tasks:
+    - export DEPLOYPATH=/home/myky2135/public_html/
+    - /bin/mkdir -p $DEPLOYPATH/api
+    - /bin/cp -f index.html .htaccess $DEPLOYPATH/
+    - /bin/cp -f manifest.webmanifest sw.js registerSW.js icon.svg $DEPLOYPATH/ 2>/dev/null || true
+    - /bin/cp -f workbox-*.js *.png $DEPLOYPATH/ 2>/dev/null || true
+    - /bin/rm -rf $DEPLOYPATH/assets
+    - /bin/cp -R assets $DEPLOYPATH/
+    - /bin/cp -f api/index.php api/.htaccess $DEPLOYPATH/api/
+    - /bin/cp -f api/config.example.php $DEPLOYPATH/api/ 2>/dev/null || true
