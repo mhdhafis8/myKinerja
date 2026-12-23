@@ -15,13 +15,26 @@ header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: strict-origin-when-cross-origin');
 header('Cache-Control: no-store, no-cache, must-revalidate');
 
-function jsonResponse(int $status, array $payload): never {
+set_exception_handler(function (Throwable $e): void {
+    error_log('KinerjaKu API Error: ' . $e->getMessage());
+    if (!headers_sent()) {
+        http_response_code(500);
+        header('Content-Type: application/json; charset=utf-8');
+    }
+    echo json_encode([
+        'ok' => false,
+        'error' => 'Terjadi kesalahan internal server API. Periksa error_log di cPanel untuk detail teknis.',
+    ], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+});
+
+function jsonResponse(int $status, array $payload): void {
     http_response_code($status);
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
 }
 
-function fail(int $status, string $message): never {
+function fail(int $status, string $message): void {
     jsonResponse($status, ['ok' => false, 'error' => $message]);
 }
 
@@ -113,16 +126,17 @@ function sanitizeClientId(?string $candidate, string $prefix): string {
     return genId($prefix);
 }
 
-function strOrNull(mixed $v, int $maxLen = 2000): ?string {
+function strOrNull($v, int $maxLen = 2000): ?string {
     if ($v === null) return null;
     $s = trim((string)$v);
     if ($s === '') return null;
-    return mb_substr($s, 0, $maxLen);
+    return function_exists('mb_substr') ? mb_substr($s, 0, $maxLen) : substr($s, 0, $maxLen);
 }
 
-function strVal(mixed $v, int $maxLen = 2000, string $default = ''): string {
+function strVal($v, int $maxLen = 2000, string $default = ''): string {
     if ($v === null) return $default;
-    return mb_substr(trim((string)$v), 0, $maxLen);
+    $s = trim((string)$v);
+    return function_exists('mb_substr') ? mb_substr($s, 0, $maxLen) : substr($s, 0, $maxLen);
 }
 
 function safeUrl(?string $url): ?string {
@@ -132,7 +146,7 @@ function safeUrl(?string $url): ?string {
     if ($parts === false || empty($parts['scheme'])) return null;
     $scheme = strtolower($parts['scheme']);
     if ($scheme !== 'http' && $scheme !== 'https') return null;
-    return mb_substr($trimmed, 0, 1000);
+    return function_exists('mb_substr') ? mb_substr($trimmed, 0, 1000) : substr($trimmed, 0, 1000);
 }
 
 function toMysqlDateTime(?string $input, bool $fallbackNow = false): ?string {
@@ -143,7 +157,7 @@ function toMysqlDateTime(?string $input, bool $fallbackNow = false): ?string {
         $dt = new DateTimeImmutable($input);
         $utc = $dt->setTimezone(new DateTimeZone('UTC'));
         return $utc->format('Y-m-d H:i:s.v');
-    } catch (Throwable) {
+    } catch (Throwable $e) {
         return $fallbackNow ? gmdate('Y-m-d H:i:s.000') : null;
     }
 }
@@ -162,7 +176,7 @@ function toIso(?string $mysqlDt): ?string {
     if ($dt === false) {
         try {
             $dt = new DateTimeImmutable($mysqlDt, new DateTimeZone('UTC'));
-        } catch (Throwable) {
+        } catch (Throwable $e) {
             return $mysqlDt;
         }
     }
@@ -596,7 +610,8 @@ if ($s0 === 'auth') {
         $nip = strOrNull($body['nip'] ?? null, 40);
         $jabatan = strOrNull($body['jabatan'] ?? null, 180);
 
-        if ($nama === '' || mb_strlen($nama) < 2) {
+        $namaLen = function_exists('mb_strlen') ? mb_strlen($nama) : strlen($nama);
+        if ($nama === '' || $namaLen < 2) {
             fail(400, 'Nama lengkap minimal 2 karakter.');
         }
         if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
